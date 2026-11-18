@@ -10,9 +10,14 @@ const STATUS_LABELS = {
     cancelled: "Cancelled",
 };
 
+const isFlagged = (order) => Boolean(order.needsReview && order.needsReview.flag);
+
 function nextStatuses(order) {
     const isPickup = order.fulfillment?.type === "pickup";
     switch (order.status) {
+        case "pending_payment":
+            // Only a flagged (held) payment can be abandoned by an admin; unflagged ones just expire.
+            return isFlagged(order) ? ["cancelled"] : [];
         case "paid":
             return ["processing", "cancelled"];
         case "processing":
@@ -29,4 +34,18 @@ function canTransition(order, to) {
     return nextStatuses(order).includes(to);
 }
 
-module.exports = { ORDER_STATUSES, STATUS_LABELS, nextStatuses, canTransition };
+/**
+ * Admin actions outside the status flow:
+ * "mark_paid" (a flagged pending payment the admin verified in PayPal) and
+ * "resolve_review" (clear the needs-review flag on any flagged order).
+ */
+function adminActions(order) {
+    if (!isFlagged(order)) return [];
+    return order.status === "pending_payment" ? ["mark_paid", "resolve_review"] : ["resolve_review"];
+}
+
+function canAdminAct(order, action) {
+    return adminActions(order).includes(action);
+}
+
+module.exports = { ORDER_STATUSES, STATUS_LABELS, nextStatuses, canTransition, adminActions, canAdminAct };

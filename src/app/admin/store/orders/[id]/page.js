@@ -4,14 +4,48 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
+import ConfirmModal from "@/components/ConfirmModal";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/AdminToast";
-import { STATUS_LABELS, nextStatuses } from "@/lib/store/orderStatus";
+import { STATUS_LABELS, nextStatuses, adminActions } from "@/lib/store/orderStatus";
 import { REASON_LABELS } from "@/lib/store/orderEmails";
 
 const CANCEL_NOTE = "Refund the buyer in PayPal — refunds aren't automatic yet.";
+const RESTOCK_NOTE = "Cancelling doesn't restock items or restore coupon uses.";
+const ACTION_LABELS = { mark_paid: "Mark paid (verified in PayPal)", resolve_review: "Resolve review" };
+const ACTION_DONE = { mark_paid: "Order marked paid", resolve_review: "Review resolved" };
 const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleString() : "—");
+
+/** ConfirmModal copy for a pending confirmation ({ status: "cancelled" } or { action }). */
+function confirmCopy(pending, order) {
+    if (pending.status === "cancelled") {
+        return {
+            title: "Cancel this order?",
+            message: `${order.number} will be cancelled. ${CANCEL_NOTE} ${RESTOCK_NOTE}`,
+            confirmLabel: "Cancel order",
+            cancelLabel: "Keep order",
+            danger: true,
+        };
+    }
+    if (pending.action === "mark_paid") {
+        return {
+            title: "Mark this order paid?",
+            message: `Only do this after checking in PayPal that ${money(order.totals?.total)} for ${order.number} was received. `
+                + "Stock is decremented, the coupon use counted and the buyer emailed.",
+            confirmLabel: "Mark paid",
+            cancelLabel: "Back",
+            danger: false,
+        };
+    }
+    return {
+        title: "Resolve the review?",
+        message: `This clears the needs-review flag on ${order.number}. Make sure the problem has been handled.`,
+        confirmLabel: "Resolve review",
+        cancelLabel: "Back",
+        danger: false,
+    };
+}
 
 function Destination({ fulfillment }) {
     const f = fulfillment || {};
@@ -37,6 +71,7 @@ export default function StoreOrderDetailPage() {
     const [loading, setLoading] = useState(true);
     const [note, setNote] = useState("");
     const [moving, setMoving] = useState(false);
+    const [confirming, setConfirming] = useState(null); // { status } | { action } awaiting the ConfirmModal
 
     const isAdmin = user?.role === "admin";
 
@@ -52,23 +87,32 @@ export default function StoreOrderDetailPage() {
 
     useEffect(() => { fetchOrder(); }, [fetchOrder]);
 
-    const moveTo = async (status) => {
+    // body is { status } or { action }; the note goes with either.
+    const patchOrder = async (body, successMessage) => {
         setMoving(true);
         try {
             const res = await fetch(`/api/store/orders/${id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ status, note }),
+                body: JSON.stringify({ ...body, note }),
             });
             const data = await res.json();
             if (data.success) {
                 setOrder(data.data);
                 setNote("");
-                showSuccess(`Order marked ${STATUS_LABELS[status] || status}`);
+                showSuccess(successMessage);
             } else {
                 showError(data.error || "Update failed");
             }
         } catch { showError("Update failed"); } finally { setMoving(false); }
+    };
+    const moveTo = (status) => patchOrder({ status }, `Order marked ${STATUS_LABELS[status] || status}`);
+    const runAction = (action) => patchOrder({ action }, ACTION_DONE[action]);
+    const confirmPending = () => {
+        const pending = confirming;
+        setConfirming(null);
+        if (pending.status) moveTo(pending.status);
+        else runAction(pending.action);
     };
 
     if (!isAdmin) {
@@ -94,6 +138,7 @@ export default function StoreOrderDetailPage() {
     }
 
     const next = nextStatuses(order);
+    const actions = adminActions(order);
     const reasons = order.needsReview?.flag ? order.needsReview.reasons || [] : [];
     const t = order.totals || {};
 
@@ -161,7 +206,7 @@ export default function StoreOrderDetailPage() {
                 </div>
             </div>
 
-            {next.length > 0 && (
+            {(next.length > 0 || actions.length > 0) && (
                 <div className="admin-card" style={{ marginBottom: 24 }}>
                     <div className="admin-card-header"><h3>Move order</h3></div>
                     <div style={{ padding: "20px 24px" }}>
@@ -170,21 +215,43 @@ export default function StoreOrderDetailPage() {
                             <input className="admin-form-input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
                         </div>
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            {actions.map((a) => (
+                                <button
+                                    key={a}
+                                    className={`admin-btn ${a === "mark_paid" ? "admin-btn-primary" : "admin-btn-ghost"}`}
+                                    disabled={moving}
+                                    onClick={() => setConfirming({ action: a })}
+                                >
+                                    {ACTION_LABELS[a]}
+                                </button>
+                            ))}
                             {next.map((s) => (
                                 <button
                                     key={s}
                                     className={`admin-btn ${s === "cancelled" ? "admin-btn-danger" : "admin-btn-primary"}`}
                                     disabled={moving}
-                                    onClick={() => moveTo(s)}
+                                    onClick={() => (s === "cancelled" ? setConfirming({ status: s }) : moveTo(s))}
                                 >
                                     {s === "cancelled" ? "Cancel order" : `Mark ${STATUS_LABELS[s]}`}
                                 </button>
                             ))}
                         </div>
-                        {next.includes("cancelled") && <p style={{ marginTop: 12 }}><em>{CANCEL_NOTE}</em></p>}
+                        {next.includes("cancelled") && (
+                            <p style={{ marginTop: 12 }}>
+                                <em>{CANCEL_NOTE}</em><br />
+                                <em>{RESTOCK_NOTE}</em>
+                            </p>
+                        )}
                     </div>
                 </div>
             )}
+
+            <ConfirmModal
+                open={Boolean(confirming)}
+                {...(confirming ? confirmCopy(confirming, order) : {})}
+                onConfirm={confirmPending}
+                onCancel={() => setConfirming(null)}
+            />
 
             <div className="admin-card">
                 <div className="admin-card-header"><h3>History</h3></div>
