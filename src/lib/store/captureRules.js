@@ -35,16 +35,21 @@ function amountAndCurrencyMatch(unit, total) {
 }
 
 const isCompleted = (captureResponse, unit) => captureResponse.status === "COMPLETED" && unit.status === "COMPLETED";
+const DECLINED_CAPTURE_STATUSES = ["DECLINED", "FAILED"];
 
 /**
- * What is wrong with a capture, if anything:
- * null (paid in full), "amount_mismatch" (wrong/missing amount or currency) or
- * "payment_pending" (right amount, but PayPal hasn't completed the capture).
+ * What is wrong with a capture (or a fetched PayPal order, which has the same shape), if anything:
+ * - null: paid in full;
+ * - "amount_mismatch": wrong/missing amount or currency (whatever the status);
+ * - "payment_declined": right amount, but PayPal DECLINED or FAILED the capture;
+ * - "payment_pending": right amount, capture PENDING (or any other not-yet-final state,
+ *   which is held for review rather than treated as paid or declined).
  */
 function captureProblem(captureResponse, total) {
     const unit = captureUnit(captureResponse);
     if (!unit || !amountAndCurrencyMatch(unit, total)) return "amount_mismatch";
-    return isCompleted(captureResponse, unit) ? null : "payment_pending";
+    if (isCompleted(captureResponse, unit)) return null;
+    return DECLINED_CAPTURE_STATUSES.includes(unit.status) ? "payment_declined" : "payment_pending";
 }
 
 /** True when the capture COMPLETED in USD for exactly `total` dollars. */

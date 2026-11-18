@@ -11,6 +11,8 @@ const REASON_LABELS = {
     oversold: "Oversold — stock ran out between checkout and payment",
     amount_mismatch: "PayPal amount didn't match the order total",
     payment_pending: "Payment is pending at PayPal — confirm it there before fulfilling",
+    fulfilment_error: "Stock/coupon update failed — check manually",
+    payment_unconfirmed: "PayPal result unknown — check PayPal",
 };
 
 const variantLabel = (line) => [line.color, line.size].filter(Boolean).join(" / ");
@@ -87,6 +89,7 @@ function buyerOrderEmail(order) {
     };
 }
 
+/** adminUrl may be empty (no STORE_SITE_URL configured): the link is then left out. */
 function adminOrderEmail(order, adminUrl) {
     const contact = order.contact || {};
     const flagged = Boolean(order.needsReview && order.needsReview.flag);
@@ -96,14 +99,16 @@ function adminOrderEmail(order, adminUrl) {
         ? `<p style="color:#d62828"><strong>Needs review:</strong><br>${reasons.map(esc).join("<br>")}</p>`
         : "";
     const contactHtml = `<p><strong>Buyer:</strong> ${esc(contact.name)}<br>${esc(contact.email)}<br>${esc(contact.phone)}</p>`;
+    const linkHtml = adminUrl ? `<p style="margin-top:20px"><a href="${esc(adminUrl)}">Open the order in admin</a></p>` : "";
+    const linkText = adminUrl ? `\n\nAdmin: ${adminUrl}` : "";
     return {
         subject,
         html: wrap(`<h2>New store order ${esc(order.number)}</h2>${reviewHtml}${contactHtml}`
             + orderHtml(order)
-            + `<p style="margin-top:20px"><a href="${esc(adminUrl)}">Open the order in admin</a></p>`),
+            + linkHtml),
         text: `New store order ${order.number}\n\n`
             + (reasons.length ? `NEEDS REVIEW:\n${reasons.join("\n")}\n\n` : "")
-            + `Buyer: ${contact.name}\n${contact.email}\n${contact.phone}\n\n${orderText(order)}\n\nAdmin: ${adminUrl}\n`,
+            + `Buyer: ${contact.name}\n${contact.email}\n${contact.phone}\n\n${orderText(order)}${linkText}\n`,
     };
 }
 

@@ -106,3 +106,28 @@ test("admin email for a pending PayPal payment is flagged and names the reason",
     assert.match(email.html, /Payment is pending at PayPal/);
     assert.match(email.text, /Payment is pending at PayPal/);
 });
+
+test("admin email without an admin URL omits the admin link but keeps the order number", () => {
+    for (const url of ["", undefined]) {
+        const email = adminOrderEmail(order(), url);
+        assert.ok(!email.html.includes("Open the order in admin"), "no link text");
+        assert.ok(!email.html.includes("href="), "no anchor at all");
+        assert.ok(!/Admin:/.test(email.text), "no Admin: line in text");
+        assert.match(email.html, /FM-000123/);
+        assert.match(email.text, /FM-000123/);
+    }
+});
+
+test("admin email with an admin URL links to it in html and text", () => {
+    const email = adminOrderEmail(order(), ADMIN_URL);
+    assert.ok(email.html.includes(`href="${ADMIN_URL}"`));
+    assert.ok(email.text.includes(`Admin: ${ADMIN_URL}`));
+});
+
+test("admin email labels the fulfilment_error and payment_unconfirmed reasons", () => {
+    const { REASON_LABELS } = require("../src/lib/store/orderEmails.js");
+    assert.equal(REASON_LABELS.fulfilment_error, "Stock/coupon update failed — check manually");
+    assert.equal(REASON_LABELS.payment_unconfirmed, "PayPal result unknown — check PayPal");
+    const email = adminOrderEmail(order({ needsReview: { flag: true, reasons: ["fulfilment_error"] } }), "");
+    assert.match(email.text, /Stock\/coupon update failed — check manually/);
+});

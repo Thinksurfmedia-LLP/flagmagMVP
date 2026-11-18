@@ -1,4 +1,5 @@
-// Server-only store order helpers: numbering, pending-order reuse, stock, coupon count, emails.
+// Server-only store order helpers: numbering, pending-order reuse, payment claim/flags,
+// the post-payment pipeline (stock, coupon count, emails).
 import dbConnect from "@/lib/dbConnect";
 import Order from "@/models/Order";
 import Counter from "@/models/Counter";
@@ -68,7 +69,8 @@ function orderFields({ userId, input, quote, method, giftWrapSelected, hash }) {
 
 /**
  * Reuse this user's pending order for the same cart (same hash and total, under 30 min old,
- * already holding a PayPal order) so a retry keeps the same PayPal order; otherwise create one.
+ * already holding a PayPal order, never declined) so a retry keeps the same PayPal order;
+ * otherwise create one.
  * A new order has no paypal.orderId yet — the caller creates the PayPal order and stores it.
  */
 export async function createOrReusePendingOrder({ userId, input, quote, method, giftWrapSelected, hash, now = new Date() }) {
@@ -83,6 +85,8 @@ export async function createOrReusePendingOrder({ userId, input, quote, method, 
             // Never hand back a PayPal order that was already captured or flagged.
             "paypal.captureId": { $in: [null, ""] },
             "needsReview.flag": { $ne: true },
+            // A declined PayPal order can't be paid again; the retry gets a fresh one.
+            paymentFailedAt: null,
             createdAt: { $gte: new Date(now.getTime() - REUSE_WINDOW_MS) },
         },
         // Contact isn't part of the cart hash; keep the latest the buyer typed.
@@ -107,28 +111,43 @@ export async function attachPayPalOrder(orderId, paypalOrderId) {
 }
 
 /**
- * Move a pending order to paid. Conditional on status, so of two concurrent captures
- * only one gets the order back; the other gets null and must not decrement or email.
+ * Move a pending order to paid. Conditional on status, so of two concurrent captures (or a capture
+ * and an admin "mark paid") only one gets the order back; the other gets null and must not run
+ * completePaidOrder. Without a captureId (admin mark-paid) the stored capture id is kept.
  */
-export async function claimPaidOrder(orderId, { captureId, userId, now = new Date() }) {
+export async function claimPaidOrder(orderId, { captureId, userId, note = "Payment captured", now = new Date() }) {
     await dbConnect();
+    const set = { status: "paid", paidAt: now, ...(captureId ? { "paypal.captureId": captureId } : {}) };
     return Order.findOneAndUpdate(
         { _id: orderId, status: "pending_payment" },
-        {
-            $set: { status: "paid", paidAt: now, "paypal.captureId": captureId },
-            $push: { history: { status: "paid", at: now, by: userId, note: "Payment captured" } },
-        },
+        { $set: set, $push: { history: { status: "paid", at: now, by: userId, note } } },
         { returnDocument: "after" }
     ).lean();
+}
+
+/**
+ * PayPal declined the payment: mark the pending order so it is never reused (the buyer's retry
+ * creates a fresh PayPal order). Not a review case: nothing was taken.
+ */
+export async function markPaymentFailed(orderId, { userId, captureId = "", now = new Date() }) {
+    await dbConnect();
+    const note = captureId ? `Payment declined by PayPal (capture ${captureId})` : "Payment declined by PayPal";
+    await Order.updateOne(
+        // Only the first decline is recorded; a repeated capture attempt doesn't add history.
+        { _id: orderId, status: "pending_payment", paymentFailedAt: null },
+        { $set: { paymentFailedAt: now }, $push: { history: { status: "pending_payment", at: now, by: userId, note } } }
+    );
 }
 
 const PROBLEM_NOTES = {
     amount_mismatch: "Payment amount mismatch",
     payment_pending: "Payment pending at PayPal",
+    payment_unconfirmed: "PayPal capture failed and the PayPal order couldn't be read — result unknown",
 };
 
 /**
- * Flag a capture problem ("amount_mismatch" | "payment_pending"); the order stays pending_payment.
+ * Flag a payment problem ("amount_mismatch" | "payment_pending" | "payment_unconfirmed");
+ * the order stays pending_payment.
  * Returns the flagged order, or null when it was already flagged for this reason (a retry),
  * so the caller alerts the admin only once.
  */
@@ -169,6 +188,7 @@ async function takeStock(line) {
         const res = await Product.updateOne(variantMatch(line, stock), { $inc: { "variants.$.stock": -take } });
         if (res.matchedCount === 1) return { taken: take, policy };
     }
+    console.error(`[store/orders] stock update for product ${line.product} variant ${line.variantId} lost ${STOCK_RETRIES} races; nothing taken`);
     return { taken: 0, policy };
 }
 
@@ -209,26 +229,73 @@ export async function recordStockOutcome(orderId, { backordered, oversold }) {
     return Order.findByIdAndUpdate(orderId, update, { returnDocument: "after" }).lean();
 }
 
-function adminMail(order, origin) {
-    const adminTo = process.env.DEMO_REQUEST_NOTIFY_EMAIL || process.env.GMAIL_USER;
-    if (!adminTo) return null;
-    const adminUrl = `${origin}/admin/store/orders/${order._id}`;
-    return sendMail({ to: adminTo, replyTo: order.contact.email, ...adminOrderEmail(order, adminUrl) });
+/**
+ * Admin order link, from the configured STORE_SITE_URL only — never from the request's Host
+ * header, which a client controls. "" (no link in the email) when it isn't configured.
+ */
+function adminOrderUrl(order) {
+    const site = String(process.env.STORE_SITE_URL || "").trim().replace(/\/+$/, "");
+    return site ? `${site}/admin/store/orders/${order._id}` : "";
 }
 
+function adminMail(order) {
+    const adminTo = process.env.DEMO_REQUEST_NOTIFY_EMAIL || process.env.GMAIL_USER;
+    if (!adminTo) return null;
+    return sendMail({ to: adminTo, replyTo: order.contact.email, ...adminOrderEmail(order, adminOrderUrl(order)) });
+}
+
+/** Run the email jobs (thunks) and log failures. Never throws, even when building a message throws. */
 async function settleAll(order, jobs) {
-    const results = await Promise.allSettled(jobs.filter(Boolean));
+    const results = await Promise.allSettled(jobs.map((job) => Promise.resolve().then(job)));
     for (const r of results) {
         if (r.status === "rejected") console.error(`[store/orders] email for ${order.number} failed:`, r.reason);
     }
 }
 
 /** Send the buyer and admin emails. Never throws; failures are logged. */
-export async function sendOrderEmails(order, { origin }) {
-    await settleAll(order, [sendMail({ to: order.contact.email, ...buyerOrderEmail(order) }), adminMail(order, origin)]);
+export async function sendOrderEmails(order) {
+    await settleAll(order, [() => sendMail({ to: order.contact.email, ...buyerOrderEmail(order) }), () => adminMail(order)]);
 }
 
 /** Admin-only alert (e.g. a flagged payment). Never throws; failures are logged. */
-export async function sendAdminOrderEmail(order, { origin }) {
-    await settleAll(order, [adminMail(order, origin)]);
+export async function sendAdminOrderEmail(order) {
+    await settleAll(order, [() => adminMail(order)]);
+}
+
+/** Flag a paid order whose stock/coupon bookkeeping failed. Returns the flagged order; never throws. */
+async function flagFulfilmentError(order) {
+    const reasons = [...new Set([...(order.needsReview?.reasons || []), "fulfilment_error"])];
+    const flaggedCopy = { ...order, needsReview: { flag: true, reasons } };
+    try {
+        const saved = await Order.findByIdAndUpdate(
+            order._id,
+            { $set: { "needsReview.flag": true }, $addToSet: { "needsReview.reasons": "fulfilment_error" } },
+            { returnDocument: "after" }
+        ).lean();
+        return saved || flaggedCopy;
+    } catch (err) {
+        console.error(`[store/orders] couldn't flag ${order.number} for review:`, err);
+        return flaggedCopy;
+    }
+}
+
+/**
+ * Everything that follows a successful pending_payment -> paid claim (PayPal capture or admin
+ * "mark paid"): decrement stock, count the coupon use, record back-orders/oversell, then email the
+ * buyer and the admin. Call it only with the order claimPaidOrder returned, so it runs once.
+ * Never throws: the buyer has paid, so a bookkeeping failure flags the order "fulfilment_error"
+ * for a manual check (the admin email then says so) instead of failing the request.
+ */
+export async function completePaidOrder(paid) {
+    let final;
+    try {
+        const outcome = await decrementStockForOrder(paid);
+        await countCouponUse(paid);
+        final = (await recordStockOutcome(paid._id, outcome)) || paid;
+    } catch (err) {
+        console.error(`[store/orders] stock/coupon update failed for paid order ${paid.number}:`, err);
+        final = await flagFulfilmentError(paid);
+    }
+    await sendOrderEmails(final);
+    return final;
 }

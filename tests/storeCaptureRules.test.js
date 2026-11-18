@@ -79,9 +79,25 @@ test("captureProblem: a COMPLETED capture for the right USD amount has no proble
     assert.equal(captureProblem(capture(), 46.8), null);
 });
 
-test("captureProblem: a non-COMPLETED status with the right amount is payment_pending", () => {
+test("captureProblem: a PENDING capture with the right amount is payment_pending", () => {
     assert.equal(captureProblem(capture({ captureStatus: "PENDING" }), 46.8), "payment_pending");
     assert.equal(captureProblem(capture({ status: "PENDING" }), 46.8), "payment_pending");
+});
+
+test("captureProblem: a DECLINED or FAILED capture with the right amount is payment_declined", () => {
+    assert.equal(captureProblem(capture({ captureStatus: "DECLINED" }), 46.8), "payment_declined");
+    assert.equal(captureProblem(capture({ captureStatus: "FAILED" }), 46.8), "payment_declined");
+    assert.equal(captureProblem(capture({ status: "COMPLETED", captureStatus: "DECLINED" }), 46.8), "payment_declined");
+});
+
+test("captureProblem: a declined capture for the wrong amount is still amount_mismatch", () => {
+    assert.equal(captureProblem(capture({ value: "1.00", captureStatus: "DECLINED" }), 46.8), "amount_mismatch");
+    assert.equal(captureProblem(capture({ currency: "EUR", captureStatus: "FAILED" }), 46.8), "amount_mismatch");
+});
+
+test("captureProblem: a GET-order response that COMPLETED is read the same way as a capture response", () => {
+    const fetched = { ...capture(), intent: "CAPTURE" };
+    assert.equal(captureProblem(fetched, 46.8), null);
 });
 
 test("captureProblem: a wrong amount or currency is amount_mismatch, even when pending", () => {

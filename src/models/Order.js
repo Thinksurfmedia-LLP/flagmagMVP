@@ -103,10 +103,18 @@ const OrderSchema = new mongoose.Schema(
         status: { type: String, enum: ORDER_STATUSES, default: "pending_payment" },
         needsReview: {
             flag: { type: Boolean, default: false },
-            reasons: { type: [{ type: String, enum: ["oversold", "amount_mismatch", "payment_pending"] }], default: [] },
+            reasons: {
+                type: [{
+                    type: String,
+                    enum: ["oversold", "amount_mismatch", "payment_pending", "fulfilment_error", "payment_unconfirmed"],
+                }],
+                default: [],
+            },
         },
         history: { type: [HistorySchema], default: [] },
         paidAt: { type: Date, default: null },
+        // Set when PayPal declined the payment; such an order is never reused for a retry.
+        paymentFailedAt: { type: Date, default: null },
     },
     { timestamps: true }
 );
