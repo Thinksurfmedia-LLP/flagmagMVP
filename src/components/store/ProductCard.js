@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { cardSubtitle } from "@/lib/store/badges";
 import { formatPrice, discountPercent } from "@/lib/store/pricing";
-import { isSelectable, variantStockLine } from "@/lib/store/stockPolicy";
+import { isSelectable, variantStockLine, addableQty } from "@/lib/store/stockPolicy";
 import { addLine, readCart, writeCart } from "@/lib/store/cart";
 import AddedToast from "@/components/store/AddedToast";
 
@@ -13,13 +13,14 @@ const MAX_QTY = 99;
 // Template card photos are 294x320; a fixed box keeps every card in a row the same height.
 const IMAGE_STYLE = { display: "block", width: "100%", aspectRatio: "294 / 320", objectFit: "cover" };
 
-const clampQty = (n) => Math.min(MAX_QTY, Math.max(1, n));
+const ALL_IN_CART = "You already have all available stock in your cart";
 
 /** @param {{ product: object }} props serialized product */
 export default function ProductCard({ product }) {
     const [wrapHeight, setWrapHeight] = useState(0);
     const [qty, setQty] = useState(1);
     const [isAdded, setIsAdded] = useState(false);
+    const [toastMessage, setToastMessage] = useState("Added to cart");
     const hideAdded = useCallback(() => setIsAdded(false), []);
     const href = `/store/${product.slug}`;
     const percent = discountPercent(product.price, product.compareAtPrice);
@@ -29,8 +30,21 @@ export default function ProductCard({ product }) {
     const soldOutLabel = variantStockLine({ stock: 0, policy });
     // One selectable variant: nothing to choose, so the card can add straight to the cart.
     const quickVariant = variants.length === 1 && isSelectable({ stock: variants[0].stock, policy }) ? variants[0] : null;
+    // Under stop the qty box never exceeds stock; back-order is capped at the 99 line limit.
+    const maxQty = quickVariant && policy !== "backorder" ? Math.max(1, Math.min(quickVariant.stock, MAX_QTY)) : MAX_QTY;
+    const clampQty = (n) => Math.min(maxQty, Math.max(1, n));
     const addToCart = () => {
-        writeCart(addLine(readCart(), { productId: product._id, variantId: quickVariant._id, qty }));
+        const current = readCart();
+        const inCart = current.items.find((l) => l.variantId === quickVariant._id)?.qty || 0;
+        const amount = addableQty({ stock: quickVariant.stock, policy, inCart, requested: qty });
+        if (amount < 1) {
+            setToastMessage(ALL_IN_CART);
+            setIsAdded(true);
+            return;
+        }
+        writeCart(addLine(current, { productId: product._id, variantId: quickVariant._id, qty: amount }));
+        setQty(1);
+        setToastMessage("Added to cart");
         setIsAdded(true);
     };
 
@@ -91,7 +105,7 @@ export default function ProductCard({ product }) {
                 {quickVariant ? (
                     <>
                         <button type="button" className="btn btn-primary" onClick={addToCart}>Add to cart</button>
-                        <AddedToast isVisible={isAdded} onHide={hideAdded} message="Added to cart" href="/cart" linkText="View cart" />
+                        <AddedToast isVisible={isAdded} onHide={hideAdded} message={toastMessage} href="/cart" linkText="View cart" />
                     </>
                 ) : (
                     <Link href={`${href}?qty=${qty}`} className="btn btn-primary">Add to cart</Link>

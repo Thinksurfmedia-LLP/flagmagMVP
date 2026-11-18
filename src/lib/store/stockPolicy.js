@@ -1,4 +1,5 @@
 const { LOW_STOCK_THRESHOLD } = require("./pricing.js");
+const { MAX_QTY } = require("./cart.js");
 
 const isBackorder = (policy) => policy === "backorder";
 const onHand = (stock) => Math.max(Number(stock) || 0, 0);
@@ -24,4 +25,12 @@ function isSelectable({ stock, policy }) {
     return isBackorder(policy) || onHand(stock) > 0;
 }
 
-module.exports = { lineAvailability, variantStockLine, isSelectable };
+/** How many of `requested` may be added given what the cart already holds (stop: stock cap; always: line cap). */
+function addableQty({ stock, policy, inCart, requested }) {
+    const held = Math.max(Number(inCart) || 0, 0);
+    const lineRoom = Math.max(MAX_QTY - held, 0);
+    const room = isBackorder(policy) ? lineRoom : Math.min(lineRoom, Math.max(onHand(stock) - held, 0));
+    return Math.max(Math.min(Math.floor(Number(requested) || 0), room), 0);
+}
+
+module.exports = { lineAvailability, variantStockLine, isSelectable, addableQty };

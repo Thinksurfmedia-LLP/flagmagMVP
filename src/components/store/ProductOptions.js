@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { variantStockLine, isSelectable } from "@/lib/store/stockPolicy";
+import { variantStockLine, isSelectable, addableQty } from "@/lib/store/stockPolicy";
 import { addLine, readCart, writeCart, setPreferredFulfilment } from "@/lib/store/cart";
 import AddedToast from "@/components/store/AddedToast";
 import { colorImageFor, sizeLabel } from "@/lib/store/badges";
@@ -20,6 +20,7 @@ const DISABLED_PRIMARY = {
 const SHIP_LABEL_STYLE = { paddingRight: "calc(15% + 48px)" };
 
 const DEFAULT_POLICY = "stop";
+const ALL_IN_CART = "You already have all available stock in your cart";
 
 /**
  * Colour photos, sizes (+ Size & Fit Guide), quantity, Ship / Pick Up and Add to Bag.
@@ -40,6 +41,7 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
     const [fulfilment, setFulfilment] = useState(null);
     const [isGuideOpen, setIsGuideOpen] = useState(false);
     const [isAdded, setIsAdded] = useState(false);
+    const [toastMessage, setToastMessage] = useState("Added to cart");
     const hideAdded = useCallback(() => setIsAdded(false), []);
 
     const isSizeChosen = sizes.length === 0 || selection.size !== "";
@@ -91,14 +93,25 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
 
     const chooseFulfilment = (value) => {
         setFulfilment(value);
-        writeCart(setPreferredFulfilment(readCart(), value === "pick" ? "pickup" : value));
+        const cart = readCart();
+        // Only persist once there is a cart; addToCart re-applies the choice.
+        if (cart.items.length > 0) writeCart(setPreferredFulfilment(cart, value === "pick" ? "pickup" : value));
     };
 
     const addToCart = () => {
         if (!variant || !isVariantSelectable) return;
-        let cart = addLine(readCart(), { productId: product._id, variantId: variant._id, qty });
+        const current = readCart();
+        const inCart = current.items.find((l) => l.variantId === variant._id)?.qty || 0;
+        const amount = addableQty({ stock: variant.stock, policy, inCart, requested: qty });
+        if (amount < 1) {
+            setToastMessage(ALL_IN_CART);
+            setIsAdded(true);
+            return;
+        }
+        let cart = addLine(current, { productId: product._id, variantId: variant._id, qty: amount });
         if (fulfilment) cart = setPreferredFulfilment(cart, fulfilment === "pick" ? "pickup" : fulfilment);
         writeCart(cart);
+        setToastMessage("Added to cart");
         setIsAdded(true);
     };
 
@@ -187,7 +200,7 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
             <button type="button" className="btn btn-primary w-100" disabled={!isVariantSelectable}
                 style={DISABLED_PRIMARY} onClick={addToCart}>Add to Bag</button>
             <div className="mt-2 text-center">
-                <AddedToast isVisible={isAdded} onHide={hideAdded} message="Added to cart" href="/cart" linkText="View cart" />
+                <AddedToast isVisible={isAdded} onHide={hideAdded} message={toastMessage} href="/cart" linkText="View cart" />
             </div>
 
             {isGuideOpen && (

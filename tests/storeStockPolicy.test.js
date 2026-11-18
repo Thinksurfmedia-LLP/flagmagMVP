@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { lineAvailability, variantStockLine, isSelectable } = require("../src/lib/store/stockPolicy.js");
+const { lineAvailability, variantStockLine, isSelectable, addableQty } = require("../src/lib/store/stockPolicy.js");
 
 test("stop: qty over stock refused", () => {
     assert.deepEqual(lineAvailability({ stock: 2, policy: "stop", qty: 3 }), { ok: false, error: "Only 2 left" });
@@ -32,4 +32,16 @@ test("labels", () => {
     assert.equal(isSelectable({ stock: 0, policy: "backorder" }), true);
     assert.equal(isSelectable({ stock: 0, policy: "stop" }), false);
     assert.equal(isSelectable({ stock: 1, policy: "stop" }), true);
+});
+test("addableQty: stop caps at stock minus what the cart holds", () => {
+    assert.equal(addableQty({ stock: 3, policy: "stop", inCart: 2, requested: 5 }), 1);
+    assert.equal(addableQty({ stock: 3, policy: "stop", inCart: 3, requested: 1 }), 0);
+    assert.equal(addableQty({ stock: 3, policy: "stop", inCart: 0, requested: 2 }), 2);
+});
+test("addableQty: missing policy behaves as stop", () => {
+    assert.equal(addableQty({ stock: 3, inCart: 2, requested: 5 }), 1);
+});
+test("addableQty: backorder ignores stock but keeps the 99 line cap", () => {
+    assert.equal(addableQty({ stock: 0, policy: "backorder", inCart: 98, requested: 5 }), 1);
+    assert.equal(addableQty({ stock: 0, policy: "backorder", inCart: 0, requested: 5 }), 5);
 });
