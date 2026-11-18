@@ -3,6 +3,7 @@ import Product from "@/models/Product";
 import ProductCategory from "@/models/ProductCategory";
 import { requireSiteAdmin } from "@/lib/apiAuth";
 import { normalizeProductInput } from "@/lib/store/productInput";
+import { stripVariantMeta } from "@/lib/store/variantMerge";
 import { parseCatalogQuery } from "@/lib/store/catalogQuery";
 import { listProducts, listProductsBySlugs, uniqueProductSlug, serialize } from "@/lib/store/catalog";
 import { ok, created, fail, readJson, handleError } from "@/lib/store/apiResponse";
@@ -47,7 +48,7 @@ export async function POST(request) {
         if (!(await ProductCategory.exists({ _id: input.value.category }))) return fail("Category not found", 400);
 
         const slug = await uniqueProductSlug(input.value.name);
-        const product = await Product.create({ ...input.value, slug });
+        const product = await Product.create({ ...input.value, variants: stripVariantMeta(input.value.variants), slug });
         return created(serialize(product));
     } catch (err) {
         return handleError("products", err, DUPLICATE);

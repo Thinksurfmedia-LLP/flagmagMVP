@@ -10,12 +10,16 @@ import ColorPhotosEditor from "./ColorPhotosEditor";
 import { pruneColorImages } from "@/lib/store/colorPhotos";
 
 const STATUSES = ["draft", "active", "archived"];
+const SOLD_OUT_OPTIONS = [
+    { value: "stop", label: "Stop selling" },
+    { value: "backorder", label: "Allow back-order" },
+];
 
 function toFormState(product) {
     if (!product) {
         return {
             name: "", category: "", shortDescription: "", description: "",
-            price: "", compareAtPrice: "", isFeatured: false, status: "draft",
+            price: "", compareAtPrice: "", isFeatured: false, status: "draft", soldOutPolicy: "stop",
             images: [], variants: [emptyVariant()],
             subtitle: "", highlight: "", details: "", specsCare: "",
             tagsText: "", newBadge: "auto", colorImages: [],
@@ -30,6 +34,7 @@ function toFormState(product) {
         compareAtPrice: product.compareAtPrice != null ? String(product.compareAtPrice) : "",
         isFeatured: !!product.isFeatured,
         status: product.status || "draft",
+        soldOutPolicy: product.soldOutPolicy || "stop",
         images: product.images || [],
         subtitle: product.subtitle || "",
         highlight: product.highlight || "",
@@ -39,6 +44,8 @@ function toFormState(product) {
         newBadge: product.newBadge || "auto",
         colorImages: (product.colorImages || []).map((e) => ({ color: e.color, image: e.image })),
         variants: (product.variants || []).map((v) => ({
+            _id: v._id ? String(v._id) : "",
+            stockOriginal: v.stock ?? 0,
             sku: v.sku || "", size: v.size || "", color: v.color || "",
             colorHex: v.colorHex || "", stock: String(v.stock ?? 0),
         })),
@@ -62,6 +69,7 @@ function toPayload(form) {
         price: form.price,
         compareAtPrice: form.compareAtPrice === "" ? null : form.compareAtPrice,
         variants: form.variants.map((v) => ({ ...v, stock: v.stock === "" ? "" : Number(v.stock) })),
+        soldOutPolicy: form.soldOutPolicy,
         status: form.status, // always sent: PUT is a full replace and a missing status would unpublish
         isFeatured: form.isFeatured,
     };
@@ -180,6 +188,12 @@ export default function ProductForm({ initial, onSaved }) {
                                 {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                             </select>
                         </div>
+                    </div>
+                    <div className="admin-form-group" style={{ width: 200 }}>
+                        <label className="admin-form-label" htmlFor="product-sold-out">When sold out</label>
+                        <select id="product-sold-out" className="admin-form-select" {...text("soldOutPolicy")}>
+                            {SOLD_OUT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
                     </div>
                     <label htmlFor="product-featured" style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14 }}>
                         <input id="product-featured" type="checkbox" checked={form.isFeatured} onChange={(e) => set({ isFeatured: e.target.checked })} />

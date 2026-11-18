@@ -3,6 +3,7 @@ import Product from "@/models/Product";
 import ProductCategory from "@/models/ProductCategory";
 import { requireSiteAdmin } from "@/lib/apiAuth";
 import { normalizeProductInput } from "@/lib/store/productInput";
+import { mergeVariants, STOCK_CONFLICT } from "@/lib/store/variantMerge";
 import { getProductById, getProductBySlug, uniqueProductSlug, serialize } from "@/lib/store/catalog";
 import { ok, fail, readJson, handleError, HEX_ID_RE } from "@/lib/store/apiResponse";
 
@@ -28,7 +29,7 @@ export async function GET(request, { params }) {
     }
 }
 
-// PUT full replace of editable fields (site admin); re-slugs only when the name changed
+// PUT updates editable fields (site admin), preserving variant ids and live stock; re-slugs only when the name changed
 export async function PUT(request, { params }) {
     try {
         const auth = await requireSiteAdmin();
@@ -37,18 +38,28 @@ export async function PUT(request, { params }) {
         const { id } = await params;
         const body = await readJson(request);
         if (body === null) return fail("Invalid request body", 400);
-        const input = normalizeProductInput(body);
+        const input = normalizeProductInput(body, { isUpdate: true });
         if (!input.ok) return fail(input.error, 400);
 
         if (!HEX_ID_RE.test(id)) return fail(NOT_FOUND, 404);
         await dbConnect();
-        const existing = await Product.findById(id).select("name").lean();
+        const existing = await Product.findById(id).select("name variants updatedAt").lean();
         if (!existing) return fail(NOT_FOUND, 404);
         if (!(await ProductCategory.exists({ _id: input.value.category }))) return fail("Category not found", 400);
 
-        const update = { ...input.value };
+        const current = existing.variants.map((v) => ({ ...v, _id: String(v._id) }));
+        const merged = mergeVariants(current, input.value.variants);
+        if (!merged.ok) return fail(merged.error, merged.status);
+
+        const update = { ...input.value, variants: merged.value };
         if (update.name !== existing.name) update.slug = await uniqueProductSlug(update.name, id);
-        await Product.findByIdAndUpdate(id, update, { runValidators: true });
+        // updatedAt filter closes the race between the stock check above and this write
+        const saved = await Product.findOneAndUpdate(
+            { _id: id, updatedAt: existing.updatedAt },
+            { $set: update },
+            { runValidators: true, new: true }
+        );
+        if (!saved) return fail(STOCK_CONFLICT, 409);
         return ok(serialize(await getProductById(id)));
     } catch (err) {
         return handleError("products/[id]", err, DUPLICATE);

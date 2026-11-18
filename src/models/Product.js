@@ -30,6 +30,7 @@ const ProductSchema = new mongoose.Schema(
         price: { type: Number, required: true, min: 0 },
         compareAtPrice: { type: Number, default: null },
         variants: { type: [VariantSchema], default: [] },
+        soldOutPolicy: { type: String, enum: ["stop", "backorder"], default: "stop" },
         status: { type: String, enum: ["draft", "active", "archived"], default: "draft" },
         isFeatured: { type: Boolean, default: false },
         organization: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", default: null },

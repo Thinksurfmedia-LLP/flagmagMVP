@@ -19,6 +19,7 @@ const MAX_VARIANT_LABEL = 40;
 const MAX_SKU = 64;
 const MAX_CATEGORY_NAME = 60;
 const PRODUCT_STATUSES = ["draft", "active", "archived"];
+const SOLD_OUT_POLICIES = ["stop", "backorder"];
 const IMAGE_PREFIXES = ["/api/uploads/", "/assets/images/"];
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -74,13 +75,22 @@ function normalizeVariant(raw, productName) {
     if (stock === null || stock < 0) {
         return fail("Stock must be a whole number of 0 or more");
     }
+    const id = str(raw._id);
+    if (id && !OBJECT_ID_RE.test(id)) {
+        return fail("Invalid variant id");
+    }
+    const hasOriginal = raw.stockOriginal !== undefined && raw.stockOriginal !== null && raw.stockOriginal !== "";
+    const stockOriginal = hasOriginal ? toInteger(raw.stockOriginal) : null;
+    if (hasOriginal && (stockOriginal === null || stockOriginal < 0)) {
+        return fail("Invalid original stock");
+    }
     const explicitSku = str(raw.sku);
     if (explicitSku.length > MAX_SKU) {
         return fail(`SKU is too long (max ${MAX_SKU} characters)`);
     }
     const sku = explicitSku
         || [productName, size, color].map((p) => slugify(p).toUpperCase()).filter(Boolean).join("-");
-    return { ok: true, value: { sku, size, color, colorHex, stock } };
+    return { ok: true, value: { _id: id, sku, size, color, colorHex, stock, stockOriginal } };
 }
 
 function normalizeVariants(raw, productName) {
@@ -107,6 +117,10 @@ function normalizeVariants(raw, productName) {
         seenCombos.add(combo);
         seenSkus.add(v.sku.toLowerCase());
         variants.push(v);
+    }
+    const isBlank = (v) => !v.size && !v.color;
+    if (variants.length > 1 && variants.some(isBlank)) {
+        return fail("A product without options can't be mixed with sized or coloured variants");
     }
     return { ok: true, value: variants };
 }
@@ -213,9 +227,10 @@ function normalizePrices(body) {
 /**
  * Validate and normalize an admin product body.
  * @param {unknown} body
+ * @param {{isUpdate?: boolean}} [options] on update a missing status is left out so it is not reset
  * @returns {{ok: true, value: object} | {ok: false, error: string}}
  */
-function normalizeProductInput(body) {
+function normalizeProductInput(body, { isUpdate = false } = {}) {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
         return fail("Invalid product");
     }
@@ -235,9 +250,14 @@ function normalizeProductInput(body) {
     if (description.length > MAX_DESCRIPTION) {
         return fail(`Description must be ${MAX_DESCRIPTION} characters or fewer`);
     }
-    const status = body.status === undefined || body.status === "" ? "draft" : body.status;
-    if (!PRODUCT_STATUSES.includes(status)) {
+    const noStatus = body.status === undefined || body.status === "";
+    const status = noStatus && !isUpdate ? "draft" : body.status;
+    if (!(noStatus && isUpdate) && !PRODUCT_STATUSES.includes(status)) {
         return fail("Invalid status");
+    }
+    const soldOutPolicy = body.soldOutPolicy === undefined || body.soldOutPolicy === "" ? "stop" : body.soldOutPolicy;
+    if (!SOLD_OUT_POLICIES.includes(soldOutPolicy)) {
+        return fail("Invalid sold-out setting");
     }
 
     const images = normalizeImages(body.images);
@@ -285,7 +305,8 @@ function normalizeProductInput(body) {
             price: prices.value.price,
             compareAtPrice: prices.value.compareAtPrice,
             variants: variants.value,
-            status,
+            soldOutPolicy,
+            ...(noStatus && isUpdate ? {} : { status }),
             isFeatured: body.isFeatured === true,
         },
     };
