@@ -5,8 +5,12 @@ import AdminLayout from "@/components/AdminLayout";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/AdminToast";
 import { uploadImage } from "@/lib/uploadImage";
+import { US_STATES } from "@/lib/store/usGeo";
 
 const MAX_TEXT = 5000;
+const MAX_METHODS = 10;
+const BLANK_METHOD = { name: "", type: "ship", price: 0, minDays: 3, maxDays: 6, active: true };
+const CELL_INPUT = { width: "100%", minWidth: 70 };
 
 export default function StoreSettingsPage() {
     const { user } = useAuth();
@@ -15,6 +19,9 @@ export default function StoreSettingsPage() {
     const [refundPolicy, setRefundPolicy] = useState("");
     const [sizeGuideText, setSizeGuideText] = useState("");
     const [sizeGuideImage, setSizeGuideImage] = useState("");
+    const [shippingMethods, setShippingMethods] = useState([]);
+    const [taxRates, setTaxRates] = useState({});
+    const [giftWrap, setGiftWrap] = useState({ enabled: true, price: 5 });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [uploadingImage, setUploadingImage] = useState(false);
@@ -33,6 +40,9 @@ export default function StoreSettingsPage() {
                     setRefundPolicy(data.data.refundPolicy || "");
                     setSizeGuideText(data.data.sizeGuideText || "");
                     setSizeGuideImage(data.data.sizeGuideImage || "");
+                    setShippingMethods(data.data.shippingMethods || []);
+                    setTaxRates(data.data.taxRates || {});
+                    setGiftWrap(data.data.giftWrap || { enabled: true, price: 5 });
                 } else {
                     showError(data.error || "Failed to load settings");
                 }
@@ -55,6 +65,12 @@ export default function StoreSettingsPage() {
         finally { setUploadingImage(false); }
     };
 
+    const updateMethod = (index, patch) =>
+        setShippingMethods(list => list.map((m, i) => (i === index ? { ...m, ...patch } : m)));
+    const removeMethod = (index) => setShippingMethods(list => list.filter((_, i) => i !== index));
+    const addMethod = () => setShippingMethods(list => [...list, { ...BLANK_METHOD, sortOrder: list.length }]);
+    const updateRate = (code, value) => setTaxRates(rates => ({ ...rates, [code]: value }));
+
     const handleSave = async (e) => {
         e.preventDefault();
         setSaving(true);
@@ -62,10 +78,20 @@ export default function StoreSettingsPage() {
             const res = await fetch("/api/store/settings", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ refundPolicy, sizeGuideText, sizeGuideImage }),
+                body: JSON.stringify({
+                    refundPolicy, sizeGuideText, sizeGuideImage,
+                    shippingMethods: shippingMethods.map((m, i) => ({ ...m, sortOrder: i })),
+                    taxRates,
+                    giftWrap,
+                }),
             });
             const data = await res.json();
-            if (data.success) showSuccess("Store settings saved");
+            if (data.success) {
+                showSuccess("Store settings saved");
+                setShippingMethods(data.data.shippingMethods || []);
+                setTaxRates(data.data.taxRates || {});
+                setGiftWrap(data.data.giftWrap);
+            }
             else showError(data.error || "Save failed");
         } catch { showError("Save failed"); } finally { setSaving(false); }
     };
@@ -131,6 +157,67 @@ export default function StoreSettingsPage() {
                                 </div>
                                 <div style={{ marginTop: 6, fontSize: 12, color: "#dc2626" }}>Max file size: 1MB</div>
                             </div>
+                            <h3 style={{ marginTop: 32 }}>Shipping methods</h3>
+                            <div style={{ overflowX: "auto", maxWidth: 960 }}>
+                                <table className="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th><th>Type</th><th>Price ($)</th><th>Min days</th><th>Max days</th><th>Active</th><th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {shippingMethods.map((m, i) => (
+                                            <tr key={m._id || `new-${i}`}>
+                                                <td><input className="admin-form-input" style={{ ...CELL_INPUT, minWidth: 160 }} aria-label="Method name" maxLength={60} value={m.name} onChange={e => updateMethod(i, { name: e.target.value })} /></td>
+                                                <td>
+                                                    <select className="admin-form-input" aria-label="Method type" value={m.type} onChange={e => updateMethod(i, { type: e.target.value })}>
+                                                        <option value="ship">Ship</option>
+                                                        <option value="pickup">Pickup</option>
+                                                    </select>
+                                                </td>
+                                                <td><input className="admin-form-input" style={CELL_INPUT} type="number" min="0" max="1000" step="0.01" aria-label="Price" value={m.price} onChange={e => updateMethod(i, { price: e.target.value })} /></td>
+                                                <td><input className="admin-form-input" style={CELL_INPUT} type="number" min="0" max="60" step="1" aria-label="Min days" value={m.minDays} onChange={e => updateMethod(i, { minDays: e.target.value })} /></td>
+                                                <td><input className="admin-form-input" style={CELL_INPUT} type="number" min="0" max="60" step="1" aria-label="Max days" value={m.maxDays} onChange={e => updateMethod(i, { maxDays: e.target.value })} /></td>
+                                                <td><input type="checkbox" aria-label="Active" checked={m.active} onChange={e => updateMethod(i, { active: e.target.checked })} /></td>
+                                                <td><button type="button" className="admin-btn admin-btn-danger admin-btn-sm" onClick={() => removeMethod(i)}>Remove</button></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <button type="button" className="admin-btn admin-btn-ghost" style={{ marginTop: 8 }} onClick={addMethod} disabled={shippingMethods.length >= MAX_METHODS}>
+                                <i className="fa-solid fa-plus"></i> Add method
+                            </button>
+
+                            <h3 style={{ marginTop: 32 }}>Tax by state (%)</h3>
+                            <p style={{ fontSize: 12, color: "#6b7280" }}>0 to 20, up to two decimals. Blank means no tax.</p>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12, maxWidth: 960 }}>
+                                {US_STATES.map(st => (
+                                    <div className="admin-form-group" key={st.code} style={{ marginBottom: 0 }}>
+                                        <label className="admin-form-label" htmlFor={`tax-${st.code}`}>{st.name}</label>
+                                        <input
+                                            id={`tax-${st.code}`}
+                                            className="admin-form-input"
+                                            type="number" min="0" max="20" step="0.01"
+                                            value={taxRates[st.code] ?? ""}
+                                            onChange={e => updateRate(st.code, e.target.value)}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+
+                            <h3 style={{ marginTop: 32 }}>Gift wrap</h3>
+                            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                                <label htmlFor="gift-wrap-enabled" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                    <input id="gift-wrap-enabled" type="checkbox" checked={giftWrap.enabled} onChange={e => setGiftWrap(g => ({ ...g, enabled: e.target.checked }))} />
+                                    Offer gift wrap
+                                </label>
+                                <label htmlFor="gift-wrap-price" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                    Price ($)
+                                    <input id="gift-wrap-price" className="admin-form-input" style={{ width: 100 }} type="number" min="0" max="100" step="0.01" value={giftWrap.price} onChange={e => setGiftWrap(g => ({ ...g, price: e.target.value }))} />
+                                </label>
+                            </div>
+
                             <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
                                 <button type="submit" className="admin-btn admin-btn-primary" disabled={saving || uploadingImage}>
                                     {saving ? "Saving..." : "Save Settings"}
