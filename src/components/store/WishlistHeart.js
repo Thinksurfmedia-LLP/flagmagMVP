@@ -1,15 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import AddedToast from "@/components/store/AddedToast";
 import { addItem, removeItem, hasItem, readWishlist, writeWishlist, CHANGE_EVENT } from "@/lib/store/wishlist";
-
-const SAVED_MS = 4000;
-const toastStyle = {
-    position: "fixed", left: "50%", bottom: 30, transform: "translateX(-50%)", zIndex: 100000,
-    background: "#1f2022", color: "#fff", border: "1px solid #4f4f51", borderRadius: 36,
-    padding: "10px 22px", fontSize: 14, textTransform: "none", fontWeight: 400,
-};
 
 /**
  * Heart toggle for the product page. Renders only the `<li>` so the page can place it
@@ -31,11 +24,7 @@ export default function WishlistHeart({ slug, size = "", color = "" }) {
         };
     }, [slug]);
 
-    useEffect(() => {
-        if (!showSaved) return undefined;
-        const timer = setTimeout(() => setShowSaved(false), SAVED_MS);
-        return () => clearTimeout(timer);
-    }, [showSaved]);
+    const hideSaved = useCallback(() => setShowSaved(false), []);
 
     const toggle = () => {
         const list = readWishlist();
@@ -68,10 +57,7 @@ export default function WishlistHeart({ slug, size = "", color = "" }) {
             >
                 <i className={`${isSaved ? "fa-solid" : "fa-regular"} fa-heart`}></i>
             </a>
-            <span role="status" aria-live="polite" className={showSaved ? undefined : "visually-hidden"}
-                style={showSaved ? toastStyle : undefined}>
-                {showSaved && (<>Saved to wishlist &middot; <Link href="/wishlist" style={{ color: "#fff", textDecoration: "underline" }}>View</Link></>)}
-            </span>
+            <AddedToast isVisible={showSaved} onHide={hideSaved} message="Saved to wishlist" href="/wishlist" linkText="View" />
         </li>
     );
 }

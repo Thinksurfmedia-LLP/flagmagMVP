@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { stockState } from "@/lib/store/pricing";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { variantStockLine, isSelectable } from "@/lib/store/stockPolicy";
+import { addLine, readCart, writeCart, setPreferredFulfilment } from "@/lib/store/cart";
+import AddedToast from "@/components/store/AddedToast";
 import { colorImageFor, sizeLabel } from "@/lib/store/badges";
 import { optionsOf, findVariant, shipCopy, MAX_QTY } from "@/lib/store/productSelection";
 import SizeGuideModal from "@/components/store/SizeGuideModal";
@@ -17,19 +19,12 @@ const DISABLED_PRIMARY = {
 // Keep the Ship / Pick Up copy clear of the icon style.css draws at 85% across the label.
 const SHIP_LABEL_STYLE = { paddingRight: "calc(15% + 48px)" };
 
-const inStock = (variant) => Boolean(variant) && variant.stock > 0;
-
-function stockLineFor(variant, isAllOut) {
-    if (isAllOut) return "Out of stock";
-    if (!variant) return "";
-    if (variant.stock === 0) return "Out of stock";
-    return stockState([variant]).state === "low" ? `Only ${variant.stock} left` : "In stock";
-}
+const DEFAULT_POLICY = "stop";
 
 /**
  * Colour photos, sizes (+ Size & Fit Guide), quantity, Ship / Pick Up and Add to Bag.
  * @param {{
- *   product: { variants: object[], images: string[], colorImages: object[] },
+ *   product: { _id: string, soldOutPolicy?: "stop"|"backorder", variants: object[], images: string[], colorImages: object[] },
  *   initial: { color: string, size: string, qty: number },
  *   sizeGuide: { text: string, image: string },
  *   onChange?: (sel: { variant: object|null, qty: number, fulfilment: "ship"|"pick"|null, color: string, size: string }) => void
@@ -44,15 +39,23 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
     // Neither box starts checked, as in the template (ruling F7).
     const [fulfilment, setFulfilment] = useState(null);
     const [isGuideOpen, setIsGuideOpen] = useState(false);
+    const [isAdded, setIsAdded] = useState(false);
+    const hideAdded = useCallback(() => setIsAdded(false), []);
 
     const isSizeChosen = sizes.length === 0 || selection.size !== "";
     const variant = isSizeChosen ? findVariant(variants, selection.color, selection.size) : null;
-    const isAllOut = !variants.some(inStock);
-    const isQtyDisabled = isAllOut || (variant !== null && variant.stock === 0);
-    const maxQty = variant ? Math.max(1, Math.min(variant.stock, MAX_QTY)) : MAX_QTY;
+    const policy = product.soldOutPolicy || DEFAULT_POLICY;
+    const canSelect = (v) => Boolean(v) && isSelectable({ stock: v.stock, policy });
+    const isBackorder = policy === "backorder";
+    const isAllOut = !variants.some(canSelect);
+    const isVariantSelectable = canSelect(variant);
+    const isQtyDisabled = isAllOut || (variant !== null && !isVariantSelectable);
+    const maxQty = variant && !isBackorder ? Math.max(1, Math.min(variant.stock, MAX_QTY)) : MAX_QTY;
     const qty = Math.min(Math.max(rawQty, 1), maxQty);
     const copy = shipCopy(isSizeChosen);
-    const stockLine = stockLineFor(variant, isAllOut);
+    let stockLine = "";
+    if (variant) stockLine = variantStockLine({ stock: variant.stock, policy });
+    else if (isAllOut) stockLine = variantStockLine({ stock: 0, policy });
     const variantId = variant?._id;
 
     const onChangeRef = useRef(onChange);
@@ -64,8 +67,8 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [variantId, qty, fulfilment, selection.color, selection.size]);
 
-    const sizeAvailable = (size, color) => inStock(findVariant(variants, color, size));
-    const colorAvailable = (color) => variants.some((v) => v.color === color && inStock(v));
+    const sizeAvailable = (size, color) => canSelect(findVariant(variants, color, size));
+    const colorAvailable = (color) => variants.some((v) => v.color === color && canSelect(v));
 
     const chooseColor = (color) => {
         const size = sizeAvailable(selection.size, color) ? selection.size : "";
@@ -84,6 +87,19 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
             e.preventDefault();
             step(delta);
         }
+    };
+
+    const chooseFulfilment = (value) => {
+        setFulfilment(value);
+        writeCart(setPreferredFulfilment(readCart(), value === "pick" ? "pickup" : value));
+    };
+
+    const addToCart = () => {
+        if (!variant || !isVariantSelectable) return;
+        let cart = addLine(readCart(), { productId: product._id, variantId: variant._id, qty });
+        if (fulfilment) cart = setPreferredFulfilment(cart, fulfilment === "pick" ? "pickup" : fulfilment);
+        writeCart(cart);
+        setIsAdded(true);
     };
 
     return (
@@ -153,14 +169,14 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
 
             <div className="ship-type" role="radiogroup" aria-label="Delivery">
                 <div className="form-check">
-                    <input type="radio" name="ship-type" id="st1" checked={fulfilment === "ship"} onChange={() => setFulfilment("ship")} />
+                    <input type="radio" name="ship-type" id="st1" checked={fulfilment === "ship"} onChange={() => chooseFulfilment("ship")} />
                     <label htmlFor="st1" className="ship" style={SHIP_LABEL_STYLE}>
                         <h6>Ship</h6>
                         <p>{copy.ship}</p>
                     </label>
                 </div>
                 <div className="form-check">
-                    <input type="radio" name="ship-type" id="st2" checked={fulfilment === "pick"} onChange={() => setFulfilment("pick")} />
+                    <input type="radio" name="ship-type" id="st2" checked={fulfilment === "pick"} onChange={() => chooseFulfilment("pick")} />
                     <label htmlFor="st2" className="pick" style={SHIP_LABEL_STYLE}>
                         <h6>Pick Up</h6>
                         <p>{copy.pick}</p>
@@ -168,8 +184,11 @@ export default function ProductOptions({ product, initial, sizeGuide, onChange }
                 </div>
             </div>
 
-            <button type="button" className="btn btn-primary w-100" disabled style={DISABLED_PRIMARY}>Add to Bag</button>
-            <p className="mt-2 mb-0 text-center" style={{ fontSize: 14 }}>Checkout opens soon</p>
+            <button type="button" className="btn btn-primary w-100" disabled={!isVariantSelectable}
+                style={DISABLED_PRIMARY} onClick={addToCart}>Add to Bag</button>
+            <div className="mt-2 text-center">
+                <AddedToast isVisible={isAdded} onHide={hideAdded} message="Added to cart" href="/cart" linkText="View cart" />
+            </div>
 
             {isGuideOpen && (
                 <SizeGuideModal text={sizeGuide.text} image={sizeGuide.image} onClose={() => setIsGuideOpen(false)} />

@@ -1,10 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { addLine, setQty, removeLine, setCoupon, parseStored, lineCount, MAX_LINES, MAX_QTY } = require("../src/lib/store/cart.js");
+const { addLine, setQty, removeLine, setCoupon, setPreferredFulfilment, parseStored, lineCount, MAX_LINES, MAX_QTY } = require("../src/lib/store/cart.js");
 
 const P = "a".repeat(24);
 const v = (n) => n.toString(16).padStart(24, "0");
-const empty = () => ({ items: [], couponCode: "" });
+const empty = () => ({ items: [], couponCode: "", preferredFulfilment: "" });
 
 test("addLine merges the same variant and does not mutate the input", () => {
     const cart = addLine(empty(), { productId: P, variantId: v(1), qty: 2 });
@@ -45,8 +45,26 @@ test("parseStored handles garbage, wrong shape, and valid input", () => {
     assert.deepEqual(parseStored("not json"), empty());
     assert.deepEqual(parseStored(null), empty());
     assert.deepEqual(parseStored(JSON.stringify([1, 2])), empty());
-    const valid = { items: [{ productId: P, variantId: v(1), qty: 2 }], couponCode: "SAVE10" };
+    const valid = { items: [{ productId: P, variantId: v(1), qty: 2 }], couponCode: "SAVE10", preferredFulfilment: "pickup" };
     assert.deepEqual(parseStored(JSON.stringify(valid)), valid);
-    const mixed = { items: [{ productId: "bad", variantId: v(1), qty: 2 }, { productId: P, variantId: v(2), qty: 1 }], couponCode: 5 };
-    assert.deepEqual(parseStored(JSON.stringify(mixed)), { items: [{ productId: P, variantId: v(2), qty: 1 }], couponCode: "" });
+    const mixed = { items: [{ productId: "bad", variantId: v(1), qty: 2 }, { productId: P, variantId: v(2), qty: 1 }], couponCode: 5, preferredFulfilment: "bogus" };
+    assert.deepEqual(parseStored(JSON.stringify(mixed)), { items: [{ productId: P, variantId: v(2), qty: 1 }], couponCode: "", preferredFulfilment: "" });
+});
+test("setPreferredFulfilment accepts only ship, pickup or empty", () => {
+    const cart = addLine(empty(), { productId: P, variantId: v(1), qty: 2 });
+    assert.equal(setPreferredFulfilment(cart, "ship").preferredFulfilment, "ship");
+    const pickup = setPreferredFulfilment(cart, "pickup");
+    assert.equal(pickup.preferredFulfilment, "pickup");
+    assert.equal(setPreferredFulfilment(pickup, "").preferredFulfilment, "");
+    assert.equal(setPreferredFulfilment(pickup, "pick").preferredFulfilment, "pickup");
+    assert.equal(setPreferredFulfilment(pickup, null).preferredFulfilment, "pickup");
+    assert.equal(cart.preferredFulfilment, "");
+    assert.deepEqual(setPreferredFulfilment(pickup, "x").items, cart.items);
+});
+test("other cart edits keep preferredFulfilment", () => {
+    let cart = setPreferredFulfilment(empty(), "ship");
+    cart = addLine(cart, { productId: P, variantId: v(1), qty: 1 });
+    cart = setCoupon(setQty(cart, v(1), 3), "a");
+    assert.equal(cart.preferredFulfilment, "ship");
+    assert.equal(removeLine(cart, v(1)).preferredFulfilment, "ship");
 });

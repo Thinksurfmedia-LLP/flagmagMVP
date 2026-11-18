@@ -7,25 +7,30 @@ const MAX_LINES = 50;
 const MAX_QTY = 99;
 const HEX_ID_RE = /^[a-f0-9]{24}$/i;
 
-const emptyCart = () => ({ items: [], couponCode: "" });
+const FULFILMENTS = ["ship", "pickup"];
+
+const emptyCart = () => ({ items: [], couponCode: "", preferredFulfilment: "" });
 const clampQty = (qty) => Math.min(Math.max(Math.floor(Number(qty) || 0), 0), MAX_QTY);
 const itemsOf = (cart) => (cart && Array.isArray(cart.items) ? cart.items : []);
 const couponOf = (cart) => (cart && typeof cart.couponCode === "string" ? cart.couponCode : "");
+const fulfilmentOf = (cart) => (cart && FULFILMENTS.includes(cart.preferredFulfilment) ? cart.preferredFulfilment : "");
 
 function addLine(cart, { productId, variantId, qty } = {}) {
     const items = itemsOf(cart);
     const couponCode = couponOf(cart);
+    const preferredFulfilment = fulfilmentOf(cart);
     const amount = clampQty(qty);
-    if (!HEX_ID_RE.test(productId) || !HEX_ID_RE.test(variantId) || amount < 1) return { items: [...items], couponCode };
+    if (!HEX_ID_RE.test(productId) || !HEX_ID_RE.test(variantId) || amount < 1) return { items: [...items], couponCode, preferredFulfilment };
     const existing = items.find((l) => l.variantId === variantId);
     if (existing) {
         return {
             items: items.map((l) => (l === existing ? { ...l, qty: clampQty(l.qty + amount) } : l)),
             couponCode,
+            preferredFulfilment,
         };
     }
-    if (items.length >= MAX_LINES) return { items: [...items], couponCode };
-    return { items: [...items, { productId, variantId, qty: amount }], couponCode };
+    if (items.length >= MAX_LINES) return { items: [...items], couponCode, preferredFulfilment };
+    return { items: [...items, { productId, variantId, qty: amount }], couponCode, preferredFulfilment };
 }
 
 function setQty(cart, variantId, qty) {
@@ -36,15 +41,26 @@ function setQty(cart, variantId, qty) {
             ? items.filter((l) => l.variantId !== variantId)
             : items.map((l) => (l.variantId === variantId ? { ...l, qty: amount } : l)),
         couponCode: couponOf(cart),
+        preferredFulfilment: fulfilmentOf(cart),
     };
 }
 
 function removeLine(cart, variantId) {
-    return { items: itemsOf(cart).filter((l) => l.variantId !== variantId), couponCode: couponOf(cart) };
+    return { items: itemsOf(cart).filter((l) => l.variantId !== variantId), couponCode: couponOf(cart), preferredFulfilment: fulfilmentOf(cart) };
 }
 
 function setCoupon(cart, code) {
-    return { items: [...itemsOf(cart)], couponCode: typeof code === "string" ? code.trim().toUpperCase() : "" };
+    return {
+        items: [...itemsOf(cart)],
+        couponCode: typeof code === "string" ? code.trim().toUpperCase() : "",
+        preferredFulfilment: fulfilmentOf(cart),
+    };
+}
+
+/** Accepts only "ship", "pickup" or ""; anything else leaves the cart unchanged. */
+function setPreferredFulfilment(cart, value) {
+    const next = value === "" || FULFILMENTS.includes(value) ? value : fulfilmentOf(cart);
+    return { items: [...itemsOf(cart)], couponCode: couponOf(cart), preferredFulfilment: next };
 }
 
 function lineCount(cart) {
@@ -64,7 +80,7 @@ function parseStored(raw) {
     for (const entry of data.items) {
         if (entry && typeof entry === "object") cart = addLine(cart, entry);
     }
-    return setCoupon(cart, data.couponCode);
+    return setPreferredFulfilment(setCoupon(cart, data.couponCode), data.preferredFulfilment);
 }
 
 function readCart() {
@@ -87,6 +103,6 @@ function writeCart(cart) {
 }
 
 module.exports = {
-    addLine, setQty, removeLine, setCoupon, parseStored, lineCount, readCart, writeCart,
+    addLine, setQty, removeLine, setCoupon, setPreferredFulfilment, parseStored, lineCount, readCart, writeCart,
     STORAGE_KEY, CHANGE_EVENT, MAX_LINES, MAX_QTY,
 };

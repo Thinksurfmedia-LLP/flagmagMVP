@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/store/pricing";
 import { bestDiscountLabel } from "@/lib/store/categoryStats";
 import WishlistLink from "@/components/store/WishlistLink";
+import CartLink from "@/components/store/CartLink";
 
 const TILE_STYLE = {
     display: "flex", alignItems: "center", gap: 12, aspectRatio: "456 / 314", padding: "0 16px",
@@ -106,6 +107,7 @@ export default function ActivityCarousel({ categories }) {
                         <div className="d-flex gap-2 justify-content-center">
                             <Link href="/store" className="btn btn-primary">See All</Link>
                             <WishlistLink />
+                            <CartLink />
                         </div>
                     </div>
                 </div>
