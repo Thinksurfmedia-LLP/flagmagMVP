@@ -19,8 +19,10 @@ const SORTS = [
 const NOT_ELIGIBLE = "Only customers who bought this item can review it.";
 const ALREADY_REVIEWED = "You've reviewed this product";
 const NO_REVIEWS = "No reviews yet";
+const NO_RATINGS_LABEL = "No ratings yet";
 const NO_MATCHES = "No reviews match your filters.";
 const LOAD_ERROR = "Could not load reviews";
+const INERT_STYLE = { opacity: 0.5, cursor: "default" };
 const ACTIVE_TAG_STYLE = { backgroundColor: "#FF1E00" };
 const MARKER_STYLE = { position: "absolute", top: 0, transform: "translateX(-50%)", pointerEvents: "none", zIndex: 1 };
 const EMPTY_SUMMARY = { count: 0, avg: 0, recommendPct: 0, histogram: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, comfortAvg: null, fitAvg: null };
@@ -107,7 +109,11 @@ function Pagination({ page, pageCount, onPage }) {
     );
 }
 
-function WriteReview({ slug, viewer, onOpen }) {
+function AdminReviewLink({ productId }) {
+    return <div><Link href={`/admin/store/reviews?add=${productId}`}>Add a review as admin</Link></div>;
+}
+
+function WriteReview({ slug, productId, viewer, onOpen }) {
     if (!viewer.loggedIn) {
         return <Link href={`/login?redirect=/store/${slug}`} className="btn btn-primary">Write a Review</Link>;
     }
@@ -119,6 +125,7 @@ function WriteReview({ slug, viewer, onOpen }) {
             <>
                 <button type="button" className="btn btn-primary" disabled title={NOT_ELIGIBLE}>Write a Review</button>
                 <div><small>{NOT_ELIGIBLE}</small></div>
+                {viewer.isAdmin && productId && <AdminReviewLink productId={productId} />}
             </>
         );
     }
@@ -126,10 +133,10 @@ function WriteReview({ slug, viewer, onOpen }) {
 }
 
 /** Live reviews block (template markup, fed by the reviews API). */
-export default function ProductReviews({ slug }) {
+export default function ProductReviews({ slug, productId = "" }) {
     const [summary, setSummary] = useState(EMPTY_SUMMARY);
     const [items, setItems] = useState([]);
-    const [viewer, setViewer] = useState({ loggedIn: false, eligible: false, alreadyReviewed: false });
+    const [viewer, setViewer] = useState({ loggedIn: false, eligible: false, alreadyReviewed: false, isAdmin: false, displayName: "" });
     const [meta, setMeta] = useState({ total: 0, page: 1, pageCount: 1 });
     const [topic, setTopic] = useState("");
     const [star, setStar] = useState(0);
@@ -183,7 +190,7 @@ export default function ProductReviews({ slug }) {
                 <div className="rating-part">
                     <div className="left">
                         {hasReviews ? <h3>{summary.avg.toFixed(1)}</h3> : <h3>{NO_REVIEWS}</h3>}
-                        <StarRating value={hasReviews ? summary.avg : 0} />
+                        <StarRating value={hasReviews ? summary.avg : 0} label={hasReviews ? undefined : NO_RATINGS_LABEL} />
                         <p>Recommended : {summary.recommendPct}%</p>
                     </div>
                     <div className="right">
@@ -213,7 +220,7 @@ export default function ProductReviews({ slug }) {
                 </div>
             </div>
             <div className="col-12 text-center mt-5">
-                <WriteReview slug={slug} viewer={viewer} onOpen={() => setShowForm(true)} />
+                <WriteReview slug={slug} productId={productId} viewer={viewer} onOpen={() => setShowForm(true)} />
                 {notice && <p role="status" className="mt-3">{notice}</p>}
             </div>
 
@@ -270,7 +277,7 @@ export default function ProductReviews({ slug }) {
                             <StarRating value={r.rating} />
                             {r.verified && <small className="d-block mb-2">Verified buyer</small>}
                             <p>{r.body}</p>
-                            <div className="info">
+                            <div className="info" style={INERT_STYLE}>
                                 <h6>Helpful</h6>
                                 <div className="form-check" title="Coming soon">
                                     <input type="radio" name={`Helpful-${r._id}`} id={`h1-${r._id}`} disabled aria-disabled="true" title="Coming soon" />
@@ -297,7 +304,7 @@ export default function ProductReviews({ slug }) {
             </div>
 
             {showForm && (
-                <ReviewFormModal slug={slug} onClose={() => setShowForm(false)}
+                <ReviewFormModal slug={slug} displayName={viewer.displayName} onClose={() => setShowForm(false)}
                     onSubmitted={(message) => {
                         setNotice(message);
                         setViewer((v) => ({ ...v, alreadyReviewed: true }));

@@ -6,7 +6,6 @@ import { REVIEW_TOPICS } from "@/lib/store/reviewInput";
 
 const TITLE_ID = "review-form-title";
 const SUCCESS_TEXT = "Thanks — your review will appear after approval.";
-const FTC_NOTE = "Only enter genuine customer feedback (US FTC rule on fake reviews, 2024).";
 const MAX_TITLE = 120;
 const MAX_BODY = 2000;
 const STARS = [1, 2, 3, 4, 5];
@@ -33,9 +32,9 @@ function Radios({ legend, name, options, value, onChange }) {
 
 /**
  * Buyer review form. Mount only while open; Esc, close or backdrop dismisses.
- * @param {{ slug: string, onClose: () => void, onSubmitted: (message: string) => void }} props
+ * @param {{ slug: string, displayName?: string, onClose: () => void, onSubmitted: (message: string) => void }} props
  */
-export default function ReviewFormModal({ slug, onClose, onSubmitted }) {
+export default function ReviewFormModal({ slug, displayName, onClose, onSubmitted }) {
     const dialogRef = useRef(null);
     const closeRef = useRef(null);
     const [rating, setRating] = useState(0);
@@ -144,7 +143,7 @@ export default function ReviewFormModal({ slug, onClose, onSubmitted }) {
                         <textarea id="review-body" className="form-control" rows={5} value={body} maxLength={MAX_BODY}
                             onChange={(e) => setBody(e.target.value)} />
                     </div>
-                    <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12 }}>{FTC_NOTE}</p>
+                    <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12 }}>Your review will be posted as {displayName || "Customer"}.</p>
                     {error && <p role="alert" style={{ color: "#FF1E00" }}>{error}</p>}
                     <button type="submit" className="btn btn-primary" disabled={!canSubmit}>
                         {busy ? "Submitting..." : "Submit review"}

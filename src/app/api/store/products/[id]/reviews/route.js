@@ -13,6 +13,8 @@ import { isUserEligible } from "@/lib/store/reviews";
 import { createRateLimiter } from "@/lib/store/rateLimit";
 
 const PAGE_SIZE = 10;
+const MAX_NAME = 80;
+const FALLBACK_NAME = "Customer";
 const NOT_FOUND = "Product not found";
 const DUPLICATE = "You've already reviewed this product";
 const ITEM_FIELDS = "authorName rating recommend comfort fit topics title body verified reviewedAt";
@@ -52,14 +54,17 @@ export async function GET(request, { params }) {
             Review.countDocuments(filter),
         ]);
 
-        const viewer = { loggedIn: Boolean(user), eligible: false, alreadyReviewed: false };
+        const viewer = { loggedIn: Boolean(user), eligible: false, alreadyReviewed: false, isAdmin: false, displayName: "" };
         if (user) {
-            const [eligible, existing] = await Promise.all([
+            const [eligible, existing, name] = await Promise.all([
                 isUserEligible(user.id, product._id),
                 Review.exists({ product: product._id, user: user.id }),
+                authorNameFor(user),
             ]);
             viewer.eligible = eligible;
             viewer.alreadyReviewed = Boolean(existing);
+            viewer.isAdmin = isSiteAdmin(user);
+            viewer.displayName = name.slice(0, MAX_NAME) || FALLBACK_NAME;
         }
 
         return ok({ summary: summarize(all), items: serialize(items), viewer }, undefined, {
@@ -69,6 +74,9 @@ export async function GET(request, { params }) {
         return handleError("products/[id]/reviews", err);
     }
 }
+
+// Same role check as requireSiteAdmin (src/lib/apiAuth.js).
+const isSiteAdmin = (user) => (user.roles?.length ? user.roles : [user.role]).includes("admin");
 
 async function authorNameFor(user) {
     if (typeof user.name === "string" && user.name.trim()) return user.name.trim();
@@ -99,7 +107,7 @@ export async function POST(request, { params }) {
             return fail("Only customers who bought this item can review it.", 403);
         }
 
-        const authorName = (await authorNameFor(user)).slice(0, 80) || "Customer";
+        const authorName = (await authorNameFor(user)).slice(0, MAX_NAME) || FALLBACK_NAME;
         await Review.create({
             ...input.value,
             product: product._id,

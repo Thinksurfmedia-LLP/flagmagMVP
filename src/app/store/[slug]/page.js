@@ -68,7 +68,7 @@ function ProductIntro({ product }) {
                     )}
                 </div>
                 <div className="col-auto">
-                    <StarRating value={product.ratingAvg || 0} />
+                    <StarRating value={product.ratingAvg || 0} label={product.ratingCount ? undefined : "No ratings yet"} />
                 </div>
             </div>
         </>
@@ -129,7 +129,7 @@ export default async function ProductPage({ params, searchParams }) {
                         </ProductDetailView>
                     </div>
 
-                    <ProductReviews slug={product.slug} />
+                    <ProductReviews slug={product.slug} productId={product._id} />
                 </div>
             </section>
 
