@@ -1,212 +1,271 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import StarRating from "@/components/store/StarRating";
+import ReviewFormModal from "@/components/store/ReviewFormModal";
+import { REVIEW_TOPICS } from "@/lib/store/reviewInput";
+import { markerPercent } from "@/lib/store/reviewSummary";
 
-/** Static reviews block carried over from the template; redesigned later. */
-export default function ProductReviews() {
+const STAR_ROWS = [5, 4, 3, 2, 1];
+const COMFORT_LABELS = ["Uncomfortable", "Average", "Very Comfortable"];
+const FIT_LABELS = ["Too small", "true to Size", "Too Large"];
+const SORTS = [
+    { label: "Most Relevant", value: "newest" },
+    { label: "Most Recent", value: "newest" },
+    { label: "Highest Rated", value: "highest" },
+    { label: "Lowest Rated", value: "lowest" },
+];
+const NOT_ELIGIBLE = "Only customers who bought this item can review it.";
+const ALREADY_REVIEWED = "You've reviewed this product";
+const NO_REVIEWS = "No reviews yet";
+const LOAD_ERROR = "Could not load reviews";
+const ACTIVE_TAG_STYLE = { backgroundColor: "#FF1E00" };
+const MARKER_STYLE = { position: "absolute", top: 0, transform: "translateX(-50%)", pointerEvents: "none", zIndex: 1 };
+const EMPTY_SUMMARY = { count: 0, avg: 0, recommendPct: 0, histogram: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, comfortAvg: null, fitAvg: null };
+
+const dateFormat = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric" });
+const formatDate = (value) => {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? "" : dateFormat.format(d);
+};
+
+/** Comfort / Fit scale: the template's three points plus a marker at the average. */
+function Scale({ title, name, labels, average }) {
+    const percent = markerPercent(average);
     return (
-              <div className="row review-main">
-                  <div className="col-12 text-center">
-                      <h2>Reviews</h2>
-                  </div>
-                  <div className="col-md-6">
-                      <div className="rating-part">
-                          <div className="left">
-                              <h3>4.9</h3>
-                              <ul className="star-rating">
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                              </ul>
-                              <p>Recommended : 98%</p>
-                          </div>
-                          <div className="right">
-                              <div className="item">
-                                  <span>5</span>
-                                  <i className="fa-solid fa-star"></i>
-                                  <div className="progress">
-                                      <div className="progress-bar" role="progressbar" style={{width: "70%"}} aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"></div>
-                                  </div>
-                                  <span>253</span>
-                              </div>
-                              <div className="item">
-                                  <span>4</span>
-                                  <i className="fa-solid fa-star"></i>
-                                  <div className="progress">
-                                      <div className="progress-bar" role="progressbar" style={{width: "70%"}} aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"></div>
-                                  </div>
-                                  <span>121</span>
-                              </div>
-                              <div className="item">
-                                  <span>3</span>
-                                  <i className="fa-solid fa-star"></i>
-                                  <div className="progress">
-                                      <div className="progress-bar" role="progressbar" style={{width: "70%"}} aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"></div>
-                                  </div>
-                                  <span>80</span>
-                              </div>
-                              <div className="item">
-                                  <span>2</span>
-                                  <i className="fa-solid fa-star"></i>
-                                  <div className="progress">
-                                      <div className="progress-bar" role="progressbar" style={{width: "70%"}} aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"></div>
-                                  </div>
-                                  <span>30</span>
-                              </div>
-                              <div className="item">
-                                  <span>1</span>
-                                  <i className="fa-solid fa-star"></i>
-                                  <div className="progress">
-                                      <div className="progress-bar" role="progressbar" style={{width: "70%"}} aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"></div>
-                                  </div>
-                                  <span>20</span>
-                              </div>
+        <div className="comfort-area">
+            <h6>{title}</h6>
+            <div className="form-group">
+                {labels.map((text, i) => (
+                    <div className="form-check" key={text}>
+                        <input className="" type="radio" name={name} id={`${name}${i + 1}`} disabled />
+                        <label htmlFor={`${name}${i + 1}`}>
+                            {/* Template point marker (hidden until checked); the live average marker is drawn below. */}
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src="/assets/images/icon-circle.png" alt="" />
+                            <span>{text}</span>
+                        </label>
+                    </div>
+                ))}
+                {percent !== null && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src="/assets/images/icon-circle.png" alt="" data-testid={`${name}-marker`}
+                        style={{ ...MARKER_STYLE, left: `${percent}%` }} />
+                )}
+            </div>
+        </div>
+    );
+}
 
-                              <p>321 Ratings</p>
-                          </div>
-                      </div>
-                  </div>
-                  <div className="col-md-6">
-                      <div className="comfort-area-wrap">
-                          <div className="comfort-area">
-                          <h6>Comfort</h6>
-                          <div className="form-group">
-                              <div className="form-check">
-                                  <input className="" type="radio" name="Comfort" id="c1" />
-                                  <label htmlFor="c1">
-                                      <img src="/assets/images/icon-circle.png" alt="" />
-                                      <span>Uncomfortable</span>
-                                  </label>
-                              </div>
-                              <div className="form-check">
-                                  <input className="" type="radio" name="Comfort" id="c2" defaultChecked />
-                                  <label htmlFor="c2">
-                                      <img src="/assets/images/icon-circle.png" alt="" />
-                                      <span>Average</span></label>
-                              </div>
-                              <div className="form-check">
-                                  <input className="" type="radio" name="Comfort" id="c3" />
-                                  <label htmlFor="c3">
-                                      <img src="/assets/images/icon-circle.png" alt="" />
-                                      <span>Very Comfortable</span>
-                                  </label>
-                              </div>
-                              
-                          </div>
-                          </div>
-                          <div className="comfort-area">
-                              <h6>fit</h6>
-                              <div className="form-group">
-                                  <div className="form-check">
-                                      <input className="" type="radio" name="fit" id="f1" />
-                                      <label htmlFor="f1">
-                                          <img src="/assets/images/icon-circle.png" alt="" />
-                                          <span>Too small</span>
-                                      </label>
-                                  </div>
-                                  <div className="form-check">
-                                      <input className="" type="radio" name="fit" id="f2" defaultChecked />
-                                      <label htmlFor="f2">
-                                          <img src="/assets/images/icon-circle.png" alt="" />
-                                          <span>true to Size</span></label>
-                                  </div>
-                                  <div className="form-check">
-                                      <input className="" type="radio" name="fit" id="f3" />
-                                      <label htmlFor="f3">
-                                          <img src="/assets/images/icon-circle.png" alt="" />
-                                          <span>Too Large</span>
-                                      </label>
-                                  </div>
-                                  
-                              </div>
-                          </div>
-                      </div>
-                  </div>
-                  <div className="col-12 text-center mt-5">
-                      <Link href="#" className="btn btn-primary">Write a Review</Link>
-                  </div>
+function Toggle({ active, onClick, children }) {
+    return (
+        <a href="#" role="button" aria-pressed={active} style={active ? ACTIVE_TAG_STYLE : undefined}
+            onClick={(e) => { e.preventDefault(); onClick(); }}>
+            {children}
+        </a>
+    );
+}
 
+function Pagination({ page, pageCount, onPage }) {
+    if (pageCount <= 1) return null;
+    return (
+        <nav className="d-flex gap-2 justify-content-center mt-4" aria-label="Review pages">
+            <button type="button" className="btn btn-primary" disabled={page <= 1} onClick={() => onPage(page - 1)}>Prev</button>
+            {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+                <button key={n} type="button" className="btn btn-primary" disabled={n === page}
+                    aria-current={n === page ? "page" : undefined} onClick={() => onPage(n)}>{n}</button>
+            ))}
+            <button type="button" className="btn btn-primary" disabled={page >= pageCount} onClick={() => onPage(page + 1)}>Next</button>
+        </nav>
+    );
+}
 
-                  <div className="col-12 search-review">
-                      <div className="input-group">
-                          <input type="text" className="form-control" placeholder="Search reviews..." />
-                      </div>
-                      <ul className="tag">
-                          <li><Link href="#">Fit</Link></li>
-                          <li><Link href="#">Comfort</Link></li>
-                          <li><Link href="#">Satisfaction</Link></li>
-                          <li><Link href="#">Color</Link></li>
-                          <li><Link href="#">Fabric Weight</Link></li>
-                          <li><Link href="#">Material</Link></li>
-                          <li><Link href="#">Purchase</Link></li>
-                          <li><Link href="#">Quality</Link></li>
-                          <li><Link href="#">Wearing</Link></li>
-                      </ul>
-                      <div className="filter-area">
-                          <div className="left">
-                              <h5>Filter by star rating</h5>
-                              <ul className="tag">
-                                  <li><Link href="#">5 <i className="fa-solid fa-star"></i></Link></li>
-                                  <li><Link href="#">4 <i className="fa-solid fa-star"></i></Link></li>
-                                  <li><Link href="#">3 <i className="fa-solid fa-star"></i></Link></li>
-                                  <li><Link href="#">2 <i className="fa-solid fa-star"></i></Link></li>
-                                  <li><Link href="#">1 <i className="fa-solid fa-star"></i></Link></li>
-                              </ul>
-                          </div>
-                          <div className="right">
-                              <h5>Sort by</h5>
-                              <div className="dropdown">
-                                  <button className="dropdown-toggle" type="button" id="sort-filter" data-bs-toggle="dropdown" aria-expanded="false">
-                                      Most Relevant
-                                  </button>
-                                  <ul className="dropdown-menu" aria-labelledby="sort-filter">
-                                      <li><Link className="dropdown-item" href="#">Most Relevant</Link></li>
-                                      <li><Link className="dropdown-item" href="#">Most Recent</Link></li>
-                                      <li><Link className="dropdown-item" href="#">Highest Rated</Link></li>
-                                      <li><Link className="dropdown-item" href="#">Lowest Rated</Link></li>
-                                  </ul>
-                              </div>
-                          </div>
-                      </div>
+function WriteReview({ slug, viewer, onOpen }) {
+    if (!viewer.loggedIn) {
+        return <Link href={`/login?redirect=/store/${slug}`} className="btn btn-primary">Write a Review</Link>;
+    }
+    if (viewer.alreadyReviewed) {
+        return <button type="button" className="btn btn-primary" disabled>{ALREADY_REVIEWED}</button>;
+    }
+    if (!viewer.eligible) {
+        return (
+            <>
+                <button type="button" className="btn btn-primary" disabled title={NOT_ELIGIBLE}>Write a Review</button>
+                <div><small>{NOT_ELIGIBLE}</small></div>
+            </>
+        );
+    }
+    return <button type="button" className="btn btn-primary" onClick={onOpen}>Write a Review</button>;
+}
 
-                      <div className="review-list-wrap">
-                          <div className="review-box">
-                              <h4>Great workour shirt</h4>
-                              <h6>Scrawn44 | 6 days ago</h6>
-                              <ul className="star-rating">
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                                  <li><i className="fa-solid fa-star"></i></li>
-                              </ul>
-                              <p>Super comfortable and perfect for sweaty workouts. The fabric is lightweight, breathable, and moves with you — it wicks sweat fast so you stay dry and don’t feel weighed down mid-session. The shirt stretches well and doesn’t cling when you’re drenched, making it great for gym sessions, runs, or high-intensity training. Fit is true to size and feels good whether worn on its own or layered.</p>
-                              <div className="info">
-                                  <h6>Helpful</h6>
-                                  <div className="form-check">
-                                      <input type="radio" name="Helpful" id="h1" />
-                                      <label htmlFor="h1"><i className="fa-regular fa-thumbs-up"></i>0</label>
-                                  </div>
-                                  <div className="form-check">
-                                      <input type="radio" name="Helpful" id="h2" />
-                                      <label htmlFor="h2"><i className="fa-regular fa-thumbs-down"></i>0</label>
-                                  </div>
-                              </div>
-                          </div>
-                      </div>
+/** Live reviews block (template markup, fed by the reviews API). */
+export default function ProductReviews({ slug }) {
+    const [summary, setSummary] = useState(EMPTY_SUMMARY);
+    const [items, setItems] = useState([]);
+    const [viewer, setViewer] = useState({ loggedIn: false, eligible: false, alreadyReviewed: false });
+    const [meta, setMeta] = useState({ total: 0, page: 1, pageCount: 1 });
+    const [topic, setTopic] = useState("");
+    const [star, setStar] = useState(0);
+    const [sortLabel, setSortLabel] = useState(SORTS[0].label);
+    const [page, setPage] = useState(1);
+    const [search, setSearch] = useState("");
+    const [error, setError] = useState("");
+    const [showForm, setShowForm] = useState(false);
+    const [notice, setNotice] = useState("");
 
-                      
-                  </div>
+    const sort = (SORTS.find((s) => s.label === sortLabel) || SORTS[0]).value;
 
-                  <div className="col-12 banner-area">
-                      <img src="/assets/images/product-banner1.jpg" alt="" />
-                      <div className="content-area">
-                          <h3>Great design and fit</h3>
-                          <p>“It&apos;s incredibly lightweight and breathable, perfect for high intensity training. The fabric dries fast, stays comfortable, and never feels clingy.”</p>
-                      </div>
-                  </div>
+    useEffect(() => {
+        const controller = new AbortController();
+        const params = new URLSearchParams({ sort, page: String(page) });
+        if (topic) params.set("topic", topic);
+        if (star) params.set("star", String(star));
+        fetch(`/api/store/products/${encodeURIComponent(slug)}/reviews?${params}`, { signal: controller.signal })
+            .then((res) => res.json().then((json) => ({ res, json })))
+            .then(({ res, json }) => {
+                if (!res.ok || !json.success) throw new Error(json.error || LOAD_ERROR);
+                setSummary(json.data.summary);
+                setItems(json.data.items);
+                setViewer(json.data.viewer);
+                setMeta(json.meta);
+                setError("");
+            })
+            .catch((err) => {
+                if (err.name !== "AbortError") setError(LOAD_ERROR);
+            });
+        return () => controller.abort();
+    }, [slug, topic, star, sort, page]);
 
+    const changeFilter = (setter, current, value) => {
+        setter(current === value ? (typeof value === "number" ? 0 : "") : value);
+        setPage(1);
+    };
 
-              </div>
+    const needle = search.trim().toLowerCase();
+    const visible = needle
+        ? items.filter((r) => `${r.title || ""} ${r.body} ${r.authorName}`.toLowerCase().includes(needle))
+        : items;
+    const hasReviews = summary.count > 0;
+
+    return (
+        <div className="row review-main">
+            <div className="col-12 text-center">
+                <h2>Reviews</h2>
+            </div>
+            <div className="col-md-6">
+                <div className="rating-part">
+                    <div className="left">
+                        {hasReviews ? <h3>{summary.avg.toFixed(1)}</h3> : <h3>{NO_REVIEWS}</h3>}
+                        <StarRating value={hasReviews ? summary.avg : 0} />
+                        <p>Recommended : {summary.recommendPct}%</p>
+                    </div>
+                    <div className="right">
+                        {STAR_ROWS.map((n) => {
+                            const count = summary.histogram[n] || 0;
+                            const width = hasReviews ? Math.round((count / summary.count) * 100) : 0;
+                            return (
+                                <div className="item" key={n}>
+                                    <span>{n}</span>
+                                    <i className="fa-solid fa-star"></i>
+                                    <div className="progress">
+                                        <div className="progress-bar" role="progressbar" style={{ width: `${width}%` }} aria-valuenow={width} aria-valuemin="0" aria-valuemax="100"></div>
+                                    </div>
+                                    <span>{count}</span>
+                                </div>
+                            );
+                        })}
+
+                        <p>{summary.count} {summary.count === 1 ? "Rating" : "Ratings"}</p>
+                    </div>
+                </div>
+            </div>
+            <div className="col-md-6">
+                <div className="comfort-area-wrap">
+                    <Scale title="Comfort" name="Comfort" labels={COMFORT_LABELS} average={summary.comfortAvg} />
+                    <Scale title="fit" name="fit" labels={FIT_LABELS} average={summary.fitAvg} />
+                </div>
+            </div>
+            <div className="col-12 text-center mt-5">
+                <WriteReview slug={slug} viewer={viewer} onOpen={() => setShowForm(true)} />
+                {notice && <p role="status" className="mt-3">{notice}</p>}
+            </div>
+
+            <div className="col-12 search-review">
+                <div className="input-group">
+                    <input type="text" className="form-control" placeholder="Search reviews..." aria-label="Search reviews"
+                        value={search} onChange={(e) => setSearch(e.target.value)} />
+                </div>
+                <ul className="tag">
+                    {REVIEW_TOPICS.map((t) => (
+                        <li key={t}><Toggle active={topic === t} onClick={() => changeFilter(setTopic, topic, t)}>{t}</Toggle></li>
+                    ))}
+                </ul>
+                <div className="filter-area">
+                    <div className="left">
+                        <h5>Filter by star rating</h5>
+                        <ul className="tag">
+                            {STAR_ROWS.map((n) => (
+                                <li key={n}>
+                                    <Toggle active={star === n} onClick={() => changeFilter(setStar, star, n)}>
+                                        {n} <i className="fa-solid fa-star"></i>
+                                    </Toggle>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div className="right">
+                        <h5>Sort by</h5>
+                        <div className="dropdown">
+                            <button className="dropdown-toggle" type="button" id="sort-filter" data-bs-toggle="dropdown" aria-expanded="false">
+                                {sortLabel}
+                            </button>
+                            <ul className="dropdown-menu" aria-labelledby="sort-filter">
+                                {SORTS.map((s) => (
+                                    <li key={s.label}>
+                                        <a className="dropdown-item" href="#"
+                                            onClick={(e) => { e.preventDefault(); setSortLabel(s.label); setPage(1); }}>
+                                            {s.label}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="review-list-wrap">
+                    {error && <p role="alert">{error}</p>}
+                    {!error && visible.length === 0 && <p>{NO_REVIEWS}</p>}
+                    {visible.map((r) => (
+                        <div className="review-box" key={r._id}>
+                            {r.title && <h4>{r.title}</h4>}
+                            <h6>{r.authorName} | {formatDate(r.reviewedAt)}</h6>
+                            <StarRating value={r.rating} />
+                            {r.verified && <small className="d-block mb-2">Verified buyer</small>}
+                            <p>{r.body}</p>
+                        </div>
+                    ))}
+                    <Pagination page={meta.page} pageCount={meta.pageCount} onPage={setPage} />
+                </div>
+            </div>
+
+            <div className="col-12 banner-area">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/assets/images/product-banner1.jpg" alt="" />
+                <div className="content-area">
+                    <h3>Great design and fit</h3>
+                    <p>“It&apos;s incredibly lightweight and breathable, perfect for high intensity training. The fabric dries fast, stays comfortable, and never feels clingy.”</p>
+                </div>
+            </div>
+
+            {showForm && (
+                <ReviewFormModal slug={slug} onClose={() => setShowForm(false)}
+                    onSubmitted={(message) => {
+                        setNotice(message);
+                        setViewer((v) => ({ ...v, alreadyReviewed: true }));
+                    }} />
+            )}
+        </div>
     );
 }

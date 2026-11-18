@@ -63,7 +63,7 @@ export async function listCategoriesWithCounts() {
     await dbConnect();
     const [categories, active] = await Promise.all([
         ProductCategory.find().sort({ sortOrder: 1, name: 1 }).lean(),
-        Product.find({ status: "active" }).sort({ createdAt: -1, _id: 1 }).select("category price compareAtPrice images").lean(),
+        Product.find({ status: "active" }).sort({ createdAt: -1, _id: 1 }).select("category price compareAtPrice images ratingAvg ratingCount").lean(),
     ]);
     const stats = summarizeByCategory(active);
     const counts = new Map();
@@ -78,6 +78,7 @@ export async function listCategoriesWithCounts() {
         minPrice: stats.get(String(c._id))?.minPrice ?? null,
         bestDiscountPercent: stats.get(String(c._id))?.bestDiscountPercent ?? null,
         coverImage: stats.get(String(c._id))?.coverImage ?? null,
+        ratingAvg: stats.get(String(c._id))?.ratingAvg ?? 0,
     }));
 }
 
