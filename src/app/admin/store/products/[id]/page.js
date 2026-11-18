@@ -69,7 +69,16 @@ export default function EditStoreProductPage() {
                     <Link className="admin-btn admin-btn-ghost" href="/admin/store/products">Back to products</Link>
                 </div>
             )}
-            {state === "ready" && <ProductForm key={formKey} initial={product} onSaved={handleSaved} />}
+            {state === "ready" && (
+                <>
+                    <div style={{ marginBottom: 16 }}>
+                        <Link className="admin-btn admin-btn-ghost" href={`/admin/store/reviews?add=${id}`}>
+                            <i className="fa-solid fa-star"></i> Add review
+                        </Link>
+                    </div>
+                    <ProductForm key={formKey} initial={product} onSaved={handleSaved} />
+                </>
+            )}
         </AdminLayout>
     );
 }
