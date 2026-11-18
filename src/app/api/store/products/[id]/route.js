@@ -57,7 +57,7 @@ export async function PUT(request, { params }) {
         const saved = await Product.findOneAndUpdate(
             { _id: id, updatedAt: existing.updatedAt },
             { $set: update },
-            { runValidators: true, new: true }
+            { runValidators: true, returnDocument: "after" }
         );
         if (!saved) return fail(STOCK_CONFLICT, 409);
         return ok(serialize(await getProductById(id)));

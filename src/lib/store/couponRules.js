@@ -43,7 +43,7 @@ function normalizeCouponInput(body) {
     if (b.type !== "percent" && b.type !== "fixed") return { ok: false, error: "Type must be percent or fixed" };
     const value = Number(b.value);
     if (b.value === "" || b.value == null || !Number.isFinite(value)) return { ok: false, error: "Value must be a number" };
-    if (b.type === "percent" && (value <= 0 || value > 100)) return { ok: false, error: "Percent must be between 0 and 100" };
+    if (b.type === "percent" && (value < 1 || value > 100)) return { ok: false, error: "Percent must be between 1 and 100" };
     if (b.type === "fixed" && toCents(value) <= 0) return { ok: false, error: "Fixed amount must be greater than 0" };
 
     const minRaw = b.minSubtotal == null || b.minSubtotal === "" ? 0 : Number(b.minSubtotal);

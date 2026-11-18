@@ -154,7 +154,7 @@ export default function StoreCouponsPage() {
                             </div>
                             <div className="admin-form-group" style={{ maxWidth: 400 }}>
                                 <label className="admin-form-label">{form.type === "percent" ? "Percent (1-100) *" : "Amount ($) *"}</label>
-                                <input className="admin-form-input" type="number" step="0.01" min="0" value={form.value} onChange={setField("value")} required />
+                                <input className="admin-form-input" type="number" step="0.01" min={form.type === "percent" ? 1 : 0.01} max={form.type === "percent" ? 100 : undefined} value={form.value} onChange={setField("value")} required />
                             </div>
                             <div className="admin-form-group" style={{ maxWidth: 400 }}>
                                 <label className="admin-form-label">Minimum subtotal ($)</label>

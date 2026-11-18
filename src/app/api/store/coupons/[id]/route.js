@@ -39,7 +39,7 @@ export async function PUT(request, { params }) {
 
         if (!HEX_ID_RE.test(id)) return fail(NOT_FOUND, 404);
         await dbConnect();
-        const updated = await Coupon.findByIdAndUpdate(id, input.value, { new: true, runValidators: true });
+        const updated = await Coupon.findByIdAndUpdate(id, input.value, { returnDocument: "after", runValidators: true });
         if (!updated) return fail(NOT_FOUND, 404);
         return ok(serialize(updated));
     } catch (err) {
@@ -56,7 +56,7 @@ export async function DELETE(request, { params }) {
         const { id } = await params;
         if (!HEX_ID_RE.test(id)) return fail(NOT_FOUND, 404);
         await dbConnect();
-        const updated = await Coupon.findByIdAndUpdate(id, { active: false }, { new: true });
+        const updated = await Coupon.findByIdAndUpdate(id, { active: false }, { returnDocument: "after" });
         if (!updated) return fail(NOT_FOUND, 404);
         return ok(serialize(updated));
     } catch (err) {

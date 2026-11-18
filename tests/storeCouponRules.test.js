@@ -46,3 +46,11 @@ test("admin input rejects invalid date, bad maxUses, negative minSubtotal", () =
   assert.equal(normalizeCouponInput({ ...ok, minSubtotal: -1 }).ok, false);
   assert.equal(normalizeCouponInput({ ...ok, maxUses: "3" }).value.maxUses, 3);
 });
+
+test("admin input: percent must be at least 1", () => {
+  assert.equal(normalizeCouponInput({ code: "OK1", type: "percent", value: 0.5 }).ok, false);
+  assert.equal(normalizeCouponInput({ code: "OK1", type: "percent", value: 0 }).ok, false);
+  assert.equal(normalizeCouponInput({ code: "OK1", type: "percent", value: 1 }).ok, true);
+  assert.equal(normalizeCouponInput({ code: "OK1", type: "percent", value: 100 }).ok, true);
+  assert.match(normalizeCouponInput({ code: "OK1", type: "percent", value: 0.5 }).error, /between 1 and 100/);
+});
