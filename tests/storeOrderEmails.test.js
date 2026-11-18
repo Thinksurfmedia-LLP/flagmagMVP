@@ -98,3 +98,11 @@ test("status email subjects for shipped and ready for pickup", () => {
     assert.equal(statusEmail({ ...pickupOrder(), status: "ready_for_pickup" }).subject, "Your FlagMag order FM-000123 is ready for pickup");
     assert.ok(statusEmail({ ...pickupOrder(), status: "ready_for_pickup" }).html.includes("Pickup in Boston, MA"));
 });
+
+test("admin email for a pending PayPal payment is flagged and names the reason", () => {
+    const held = order({ status: "pending_payment", needsReview: { flag: true, reasons: ["payment_pending"] } });
+    const email = adminOrderEmail(held, ADMIN_URL);
+    assert.equal(email.subject, "[ACTION NEEDED] New store order FM-000123");
+    assert.match(email.html, /Payment is pending at PayPal/);
+    assert.match(email.text, /Payment is pending at PayPal/);
+});

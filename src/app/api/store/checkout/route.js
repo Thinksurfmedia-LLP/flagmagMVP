@@ -82,6 +82,6 @@ export async function POST(request) {
 
         return ok({ orderId: String(order._id), paypalOrderId, totals: order.totals });
     } catch (err) {
-        return handleError("checkout", err);
+        return handleError("checkout", err, "Please try again");
     }
 }

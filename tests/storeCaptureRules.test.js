@@ -72,3 +72,25 @@ test("amountMatches: a malformed response is false", () => {
     assert.equal(amountMatches({ status: "COMPLETED" }, 46.8), false);
     assert.equal(amountMatches(capture({ value: "abc" }), 46.8), false);
 });
+
+const { captureProblem } = require("../src/lib/store/captureRules.js");
+
+test("captureProblem: a COMPLETED capture for the right USD amount has no problem", () => {
+    assert.equal(captureProblem(capture(), 46.8), null);
+});
+
+test("captureProblem: a non-COMPLETED status with the right amount is payment_pending", () => {
+    assert.equal(captureProblem(capture({ captureStatus: "PENDING" }), 46.8), "payment_pending");
+    assert.equal(captureProblem(capture({ status: "PENDING" }), 46.8), "payment_pending");
+});
+
+test("captureProblem: a wrong amount or currency is amount_mismatch, even when pending", () => {
+    assert.equal(captureProblem(capture({ value: "46.79" }), 46.8), "amount_mismatch");
+    assert.equal(captureProblem(capture({ currency: "EUR" }), 46.8), "amount_mismatch");
+    assert.equal(captureProblem(capture({ value: "1.00", captureStatus: "PENDING" }), 46.8), "amount_mismatch");
+});
+
+test("captureProblem: a malformed response is amount_mismatch", () => {
+    assert.equal(captureProblem(null, 46.8), "amount_mismatch");
+    assert.equal(captureProblem({ status: "COMPLETED" }, 46.8), "amount_mismatch");
+});

@@ -103,9 +103,12 @@ export async function createOrder({ amount, referenceId }) {
 /**
  * Capture a previously-created, buyer-approved PayPal order.
  * @param {string} orderId
+ * @param {{ requestId?: string }} [options] requestId is sent as PayPal-Request-Id, so a
+ *   retried capture with the same id gets PayPal's original response instead of an
+ *   ORDER_ALREADY_CAPTURED error. Omitted = no idempotency key (previous behaviour).
  * @returns {Promise<object>} raw PayPal capture response
  */
-export async function captureOrder(orderId) {
+export async function captureOrder(orderId, { requestId } = {}) {
     const accessToken = await getAccessToken();
 
     const res = await fetch(`${getPayPalBaseUrl()}/v2/checkout/orders/${orderId}/capture`, {
@@ -113,6 +116,7 @@ export async function captureOrder(orderId) {
         headers: {
             Authorization: `Bearer ${accessToken}`,
             "Content-Type": "application/json",
+            ...(requestId ? { "PayPal-Request-Id": requestId } : {}),
         },
     });
 

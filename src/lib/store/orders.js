@@ -80,6 +80,9 @@ export async function createOrReusePendingOrder({ userId, input, quote, method, 
             status: "pending_payment",
             "totals.total": quote.totals.total,
             "paypal.orderId": { $nin: [null, ""] },
+            // Never hand back a PayPal order that was already captured or flagged.
+            "paypal.captureId": { $in: [null, ""] },
+            "needsReview.flag": { $ne: true },
             createdAt: { $gte: new Date(now.getTime() - REUSE_WINDOW_MS) },
         },
         // Contact isn't part of the cart hash; keep the latest the buyer typed.
@@ -119,17 +122,27 @@ export async function claimPaidOrder(orderId, { captureId, userId, now = new Dat
     ).lean();
 }
 
-/** Flag a capture whose amount/currency/status didn't match; the order stays pending_payment. */
-export async function flagAmountMismatch(orderId, { captureId, userId, now = new Date() }) {
+const PROBLEM_NOTES = {
+    amount_mismatch: "Payment amount mismatch",
+    payment_pending: "Payment pending at PayPal",
+};
+
+/**
+ * Flag a capture problem ("amount_mismatch" | "payment_pending"); the order stays pending_payment.
+ * Returns the flagged order, or null when it was already flagged for this reason (a retry),
+ * so the caller alerts the admin only once.
+ */
+export async function flagPaymentProblem(orderId, { reason, captureId, userId, now = new Date() }) {
     await dbConnect();
-    await Order.updateOne(
-        { _id: orderId, status: "pending_payment" },
+    return Order.findOneAndUpdate(
+        { _id: orderId, status: "pending_payment", "needsReview.reasons": { $ne: reason } },
         {
             $set: { "needsReview.flag": true, "paypal.captureId": captureId },
-            $addToSet: { "needsReview.reasons": "amount_mismatch" },
-            $push: { history: { status: "pending_payment", at: now, by: userId, note: "Payment amount mismatch" } },
-        }
-    );
+            $addToSet: { "needsReview.reasons": reason },
+            $push: { history: { status: "pending_payment", at: now, by: userId, note: PROBLEM_NOTES[reason] || reason } },
+        },
+        { returnDocument: "after" }
+    ).lean();
 }
 
 // Mongoose updateOne on a timestamped schema bumps updatedAt — the admin product-save race guard relies on it.
@@ -196,14 +209,26 @@ export async function recordStockOutcome(orderId, { backordered, oversold }) {
     return Order.findByIdAndUpdate(orderId, update, { returnDocument: "after" }).lean();
 }
 
-/** Send the buyer and admin emails. Never throws; failures are logged. */
-export async function sendOrderEmails(order, { origin }) {
+function adminMail(order, origin) {
     const adminTo = process.env.DEMO_REQUEST_NOTIFY_EMAIL || process.env.GMAIL_USER;
+    if (!adminTo) return null;
     const adminUrl = `${origin}/admin/store/orders/${order._id}`;
-    const jobs = [sendMail({ to: order.contact.email, ...buyerOrderEmail(order) })];
-    if (adminTo) jobs.push(sendMail({ to: adminTo, replyTo: order.contact.email, ...adminOrderEmail(order, adminUrl) }));
-    const results = await Promise.allSettled(jobs);
+    return sendMail({ to: adminTo, replyTo: order.contact.email, ...adminOrderEmail(order, adminUrl) });
+}
+
+async function settleAll(order, jobs) {
+    const results = await Promise.allSettled(jobs.filter(Boolean));
     for (const r of results) {
         if (r.status === "rejected") console.error(`[store/orders] email for ${order.number} failed:`, r.reason);
     }
+}
+
+/** Send the buyer and admin emails. Never throws; failures are logged. */
+export async function sendOrderEmails(order, { origin }) {
+    await settleAll(order, [sendMail({ to: order.contact.email, ...buyerOrderEmail(order) }), adminMail(order, origin)]);
+}
+
+/** Admin-only alert (e.g. a flagged payment). Never throws; failures are logged. */
+export async function sendAdminOrderEmail(order, { origin }) {
+    await settleAll(order, [adminMail(order, origin)]);
 }

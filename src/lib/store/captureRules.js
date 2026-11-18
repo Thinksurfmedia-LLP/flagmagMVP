@@ -26,14 +26,30 @@ function captureUnit(captureResponse) {
     return (captures && captures[0]) || null;
 }
 
-/** True when the capture COMPLETED in USD for exactly `total` dollars. */
-function amountMatches(captureResponse, total) {
-    const unit = captureUnit(captureResponse);
-    if (!unit || captureResponse.status !== "COMPLETED" || unit.status !== "COMPLETED") return false;
-    const amount = unit.amount || {};
+/** True when the capture unit is for exactly `total` USD (status not considered). */
+function amountAndCurrencyMatch(unit, total) {
+    const amount = (unit && unit.amount) || {};
     const value = String(amount.value ?? "");
     if (amount.currency_code !== "USD" || !MONEY_RE.test(value)) return false;
     return toCents(value) === toCents(total);
 }
 
-module.exports = { captureDecision, captureUnit, amountMatches };
+const isCompleted = (captureResponse, unit) => captureResponse.status === "COMPLETED" && unit.status === "COMPLETED";
+
+/**
+ * What is wrong with a capture, if anything:
+ * null (paid in full), "amount_mismatch" (wrong/missing amount or currency) or
+ * "payment_pending" (right amount, but PayPal hasn't completed the capture).
+ */
+function captureProblem(captureResponse, total) {
+    const unit = captureUnit(captureResponse);
+    if (!unit || !amountAndCurrencyMatch(unit, total)) return "amount_mismatch";
+    return isCompleted(captureResponse, unit) ? null : "payment_pending";
+}
+
+/** True when the capture COMPLETED in USD for exactly `total` dollars. */
+function amountMatches(captureResponse, total) {
+    return captureProblem(captureResponse, total) === null;
+}
+
+module.exports = { captureDecision, captureUnit, captureProblem, amountMatches };

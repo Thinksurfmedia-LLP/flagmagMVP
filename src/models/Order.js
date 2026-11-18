@@ -103,7 +103,7 @@ const OrderSchema = new mongoose.Schema(
         status: { type: String, enum: ORDER_STATUSES, default: "pending_payment" },
         needsReview: {
             flag: { type: Boolean, default: false },
-            reasons: { type: [{ type: String, enum: ["oversold", "amount_mismatch"] }], default: [] },
+            reasons: { type: [{ type: String, enum: ["oversold", "amount_mismatch", "payment_pending"] }], default: [] },
         },
         history: { type: [HistorySchema], default: [] },
         paidAt: { type: Date, default: null },

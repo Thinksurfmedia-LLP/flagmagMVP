@@ -10,6 +10,7 @@ const BACKORDER_NOTE = "on back-order — ships when restocked";
 const REASON_LABELS = {
     oversold: "Oversold — stock ran out between checkout and payment",
     amount_mismatch: "PayPal amount didn't match the order total",
+    payment_pending: "Payment is pending at PayPal — confirm it there before fulfilling",
 };
 
 const variantLabel = (line) => [line.color, line.size].filter(Boolean).join(" / ");
