@@ -13,6 +13,9 @@ import { nyDateOf } from "@/lib/store/storeDates";
 const TABS = [["pending", "Pending"], ["approved", "Approved"], ["hidden", "Hidden"]];
 const HEX_ID_RE = /^[a-f0-9]{24}$/i;
 const EXCERPT_LENGTH = 140;
+// The active tab is red, so its count badge flips to white to stay readable.
+const BADGE = { background: "#dc2626", color: "#fff" };
+const BADGE_ON_ACTIVE = { background: "#fff", color: "#dc2626" };
 
 const excerpt = (text) => (text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH).trimEnd()}…` : text);
 const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
@@ -136,7 +139,7 @@ function StoreReviewsContent() {
                             >
                                 {label}
                                 {key === "pending" && pendingCount > 0 && (
-                                    <span style={{ marginLeft: 6, padding: "0 7px", borderRadius: 10, background: "#dc2626", color: "#fff", fontSize: 12 }}>
+                                    <span style={{ marginLeft: 6, padding: "0 7px", borderRadius: 10, fontSize: 12, ...(tab === key ? BADGE_ON_ACTIVE : BADGE) }}>
                                         {pendingCount}
                                     </span>
                                 )}
