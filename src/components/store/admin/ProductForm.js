@@ -202,12 +202,12 @@ export default function ProductForm({ initial, onSaved }) {
                 </div>
 
                 <div style={sectionStyle}>
-                    <h4 style={{ marginTop: 0 }}>Images</h4>
+                    <h4 className="admin-section-title" style={{ marginTop: 0 }}>Images</h4>
                     <ImagesEditor images={form.images} onChange={(images) => set({ images, colorImages: pruneColorImages(form.colorImages, form.variants, images) })} onError={showError} />
                 </div>
 
                 <div style={sectionStyle}>
-                    <h4 style={{ marginTop: 0 }}>Variants</h4>
+                    <h4 className="admin-section-title" style={{ marginTop: 0 }}>Variants</h4>
                     <VariantsEditor
                         variants={form.variants}
                         onChange={(variants) => { setVariantError(""); set({ variants }); }}
@@ -216,7 +216,7 @@ export default function ProductForm({ initial, onSaved }) {
                 </div>
 
                 <div style={sectionStyle}>
-                    <h4 style={{ marginTop: 0 }}>Colour photos</h4>
+                    <h4 className="admin-section-title" style={{ marginTop: 0 }}>Colour photos</h4>
                     <ColorPhotosEditor
                         variants={form.variants}
                         images={form.images}

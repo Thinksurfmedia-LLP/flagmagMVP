@@ -162,13 +162,13 @@ export default function StoreOrderDetailPage() {
                         </div>
                     )}
 
-                    <h4>Buyer</h4>
+                    <h4 className="admin-section-title">Buyer</h4>
                     <p>{order.contact?.name}<br />{order.contact?.email}<br />{order.contact?.phone}</p>
 
-                    <h4>{order.fulfillment?.type === "pickup" ? "Pickup" : "Ship to"} ({order.fulfillment?.methodName})</h4>
+                    <h4 className="admin-section-title">{order.fulfillment?.type === "pickup" ? "Pickup" : "Ship to"} ({order.fulfillment?.methodName})</h4>
                     <Destination fulfillment={order.fulfillment} />
 
-                    <h4>Items</h4>
+                    <h4 className="admin-section-title">Items</h4>
                     <div style={{ overflowX: "auto" }}>
                         <table className="admin-table">
                             <thead><tr><th>Item</th><th>SKU</th><th>Qty</th><th>Price</th><th>Line total</th></tr></thead>
@@ -190,7 +190,7 @@ export default function StoreOrderDetailPage() {
                         </table>
                     </div>
 
-                    <h4>Totals</h4>
+                    <h4 className="admin-section-title">Totals</h4>
                     <p>
                         Subtotal {money(t.subtotal)}<br />
                         {order.coupon && <>Coupon {order.coupon.code}: -{money(t.discount)}<br /></>}
@@ -201,7 +201,7 @@ export default function StoreOrderDetailPage() {
                     </p>
                     <p>Gift wrap: {order.giftWrap?.selected ? "Yes" : "No"}</p>
 
-                    <h4>PayPal</h4>
+                    <h4 className="admin-section-title">PayPal</h4>
                     <p>Order id: {order.paypal?.orderId || "—"}<br />Capture id: {order.paypal?.captureId || "—"}</p>
                 </div>
             </div>
