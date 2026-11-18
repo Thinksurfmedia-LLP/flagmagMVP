@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 const FALLBACK_IMAGE = "/assets/images/product1.jpg";
 const NOTE_STYLE = { fontSize: 13, margin: "6px 0 0" };
 const CELL_STYLE = { borderBottom: 0, paddingTop: 0 };
+// style.css paints every link var(--bs-dark), which vanishes on the dark cart table.
+const NAME_LINK_STYLE = { color: "inherit" };
 const BLOCK_STYLE = { marginTop: 24 };
 
 const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
@@ -28,7 +30,7 @@ function OrderLine({ line }) {
                         <img src={line.image || FALLBACK_IMAGE} alt={line.name} />
                     </div>
                     <div className="cnt-area">
-                        <h4>{line.slug ? <Link href={`/store/${line.slug}`}>{line.name}</Link> : line.name}</h4>
+                        <h4>{line.slug ? <Link href={`/store/${line.slug}`} style={NAME_LINK_STYLE}>{line.name}</Link> : line.name}</h4>
                     </div>
                 </td>
                 <td>{line.color}</td>
