@@ -19,6 +19,7 @@ const SORTS = [
 const NOT_ELIGIBLE = "Only customers who bought this item can review it.";
 const ALREADY_REVIEWED = "You've reviewed this product";
 const NO_REVIEWS = "No reviews yet";
+const NO_MATCHES = "No reviews match your filters.";
 const LOAD_ERROR = "Could not load reviews";
 const ACTIVE_TAG_STYLE = { backgroundColor: "#FF1E00" };
 const MARKER_STYLE = { position: "absolute", top: 0, transform: "translateX(-50%)", pointerEvents: "none", zIndex: 1 };
@@ -261,7 +262,7 @@ export default function ProductReviews({ slug }) {
 
                 <div className="review-list-wrap">
                     {error && <p role="alert">{error}</p>}
-                    {!error && visible.length === 0 && <p>{NO_REVIEWS}</p>}
+                    {!error && visible.length === 0 && <p>{hasReviews ? NO_MATCHES : NO_REVIEWS}</p>}
                     {visible.map((r) => (
                         <div className="review-box" key={r._id}>
                             {r.title && <h4>{r.title}</h4>}
@@ -273,11 +274,11 @@ export default function ProductReviews({ slug }) {
                                 <h6>Helpful</h6>
                                 <div className="form-check" title="Coming soon">
                                     <input type="radio" name={`Helpful-${r._id}`} id={`h1-${r._id}`} disabled aria-disabled="true" title="Coming soon" />
-                                    <label htmlFor={`h1-${r._id}`}><i className="fa-regular fa-thumbs-up"></i></label>
+                                    <label htmlFor={`h1-${r._id}`}><i className="fa-regular fa-thumbs-up"></i>0</label>
                                 </div>
                                 <div className="form-check" title="Coming soon">
                                     <input type="radio" name={`Helpful-${r._id}`} id={`h2-${r._id}`} disabled aria-disabled="true" title="Coming soon" />
-                                    <label htmlFor={`h2-${r._id}`}><i className="fa-regular fa-thumbs-down"></i></label>
+                                    <label htmlFor={`h2-${r._id}`}><i className="fa-regular fa-thumbs-down"></i>0</label>
                                 </div>
                             </div>
                         </div>
