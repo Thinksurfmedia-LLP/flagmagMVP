@@ -146,7 +146,7 @@ export default function StoreOrderDetailPage() {
         <AdminLayout title={`Order ${order.number}`}>
             <p><Link href="/admin/store/orders"><i className="fa-solid fa-arrow-left"></i> All orders</Link></p>
 
-            <div className="admin-card" style={{ marginBottom: 24 }}>
+            <div className="admin-card admin-store-text" style={{ marginBottom: 24 }}>
                 <div className="admin-card-header">
                     <h3>{order.number} — {STATUS_LABELS[order.status] || order.status}</h3>
                 </div>
@@ -207,7 +207,7 @@ export default function StoreOrderDetailPage() {
             </div>
 
             {(next.length > 0 || actions.length > 0) && (
-                <div className="admin-card" style={{ marginBottom: 24 }}>
+                <div className="admin-card admin-store-text" style={{ marginBottom: 24 }}>
                     <div className="admin-card-header"><h3>Move order</h3></div>
                     <div style={{ padding: "20px 24px" }}>
                         <div className="admin-form-group" style={{ maxWidth: 400 }}>
@@ -253,7 +253,7 @@ export default function StoreOrderDetailPage() {
                 onCancel={() => setConfirming(null)}
             />
 
-            <div className="admin-card">
+            <div className="admin-card admin-store-text">
                 <div className="admin-card-header"><h3>History</h3></div>
                 <ul style={{ padding: "16px 24px 16px 40px" }}>
                     {(order.history || []).map((h, i) => (

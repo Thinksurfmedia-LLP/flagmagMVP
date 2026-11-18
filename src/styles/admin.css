@@ -180,6 +180,7 @@
 .admin-main {
     flex: 1;
     margin-left: 250px;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
@@ -1719,3 +1720,11 @@
 @media (max-width: 768px) {
     .admin-save-bar { margin: 0 -12px -14px; }
 }
+
+/* Public template styles wash out bare text in admin; restore admin text colour */
+.admin-store-text p,
+.admin-store-text li,
+.admin-store-text label,
+.admin-store-text em,
+.admin-store-text small { color: #1a1d26; }
+.admin-store-text .admin-form-label { color: #5a5f72; }

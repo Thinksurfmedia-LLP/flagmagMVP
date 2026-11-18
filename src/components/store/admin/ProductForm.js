@@ -134,7 +134,7 @@ export default function ProductForm({ initial, onSaved }) {
     const sectionStyle = { padding: "20px 24px", borderBottom: "1px solid #eef0f4" };
 
     return (
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="admin-store-text">
             <div className="admin-card" style={{ marginBottom: 24 }}>
                 <div className="admin-card-header">
                     <h3>{initial ? "Edit Product" : "New Product"}</h3>
