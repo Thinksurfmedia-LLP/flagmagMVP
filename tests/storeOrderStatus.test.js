@@ -30,3 +30,6 @@ test("terminal + pending", () => {
 test("unknown status has no transitions", () => {
     assert.deepEqual(nextStatuses({ status: "bogus", fulfillment: { type: "ship" } }), []);
 });
+test("every status has a label", () => {
+    for (const s of ORDER_STATUSES) assert.ok(STATUS_LABELS[s], `missing label for ${s}`);
+});

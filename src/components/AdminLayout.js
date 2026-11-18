@@ -115,6 +115,7 @@ const NAV_ITEMS = [
     {
         section: "Store",
         items: [
+            { label: "Orders", href: "/admin/store/orders", icon: "fa-solid fa-receipt", perm: "admin_only" },
             { label: "Products", href: "/admin/store/products", icon: "fa-solid fa-shirt", perm: "admin_only" },
             { label: "Categories", href: "/admin/store/categories", icon: "fa-solid fa-tags", perm: "admin_only" },
             { label: "Coupons", href: "/admin/store/coupons", icon: "fa-solid fa-ticket", perm: "admin_only" },

@@ -118,4 +118,4 @@ function statusEmail(order) {
     };
 }
 
-module.exports = { buyerOrderEmail, adminOrderEmail, statusEmail, esc };
+module.exports = { buyerOrderEmail, adminOrderEmail, statusEmail, esc, REASON_LABELS };
