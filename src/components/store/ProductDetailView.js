@@ -12,7 +12,7 @@ import { colorImageFor } from "@/lib/store/badges";
  * Server-rendered pieces come in as slots: `tags` (ul.tag), `intro` (New, name,
  * subtitle, price row) and `children` (description + accordion).
  * @param {{
- *   product: { slug: string, name: string, images: string[], colorImages: object[], variants: object[] },
+ *   product: { _id: string, soldOutPolicy: "stop"|"backorder", slug: string, name: string, images: string[], colorImages: object[], variants: object[] },
  *   initial: { color: string, size: string, qty: number },
  *   sizeGuide: { text: string, image: string },
  *   tags: import("react").ReactNode, intro: import("react").ReactNode, children: import("react").ReactNode

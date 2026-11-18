@@ -90,6 +90,8 @@ export default async function ProductPage({ params, searchParams }) {
     const category = product.category;
     const initial = initialSelection(product.variants, query || {});
     const viewProduct = {
+        _id: product._id,
+        soldOutPolicy: product.soldOutPolicy || "stop",
         slug: product.slug,
         name: product.name,
         images: product.images || [],
