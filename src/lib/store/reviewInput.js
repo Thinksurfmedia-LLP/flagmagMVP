@@ -30,13 +30,13 @@ function normalizeReviewInput(body, { source } = {}) {
     const fit = isBlank(b.fit) ? null : b.fit;
     if (fit !== null && !FIT_OPTIONS.includes(fit)) return bad("Fit must be small, true or large");
 
-    if (b.recommend !== undefined && typeof b.recommend !== "boolean") return bad("Recommend must be true or false");
+    if (typeof b.recommend !== "boolean") return bad("Please say whether you'd recommend this product");
 
     const value = {
         rating,
         title,
         body: text,
-        recommend: b.recommend === undefined ? true : b.recommend,
+        recommend: b.recommend,
         comfort,
         fit,
         topics: [...new Set(topics)],

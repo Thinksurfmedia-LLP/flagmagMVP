@@ -2,8 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { normalizeReviewInput, REVIEW_TOPICS } = require("../src/lib/store/reviewInput.js");
 
-const buyer = (over = {}) => normalizeReviewInput({ rating: 5, body: "Great", ...over }, { source: "buyer" });
-const admin = (over = {}) => normalizeReviewInput({ rating: 5, body: "Great", authorName: "Sam", ...over }, { source: "admin" });
+const buyer = (over = {}) => normalizeReviewInput({ rating: 5, body: "Great", recommend: true, ...over }, { source: "buyer" });
+const admin = (over = {}) => normalizeReviewInput({ rating: 5, body: "Great", recommend: true, authorName: "Sam", ...over }, { source: "admin" });
 
 test("nine topics", () => assert.equal(REVIEW_TOPICS.length, 9));
 test("rejects ratings 0, 6 and 4.5", () => {
@@ -37,7 +37,21 @@ test("valid buyer body returns trimmed fields and ignores authorName", () => {
     assert.equal(r.ok, true);
     assert.deepEqual(r.value, { rating: 5, title: "Nice", body: "Loved it", recommend: true, comfort: 2, fit: "true", topics: ["Fit", "Quality"] });
 });
-test("buyer defaults", () => {
+test("buyer defaults for optional fields", () => {
     const r = buyer();
     assert.deepEqual(r.value, { rating: 5, title: "", body: "Great", recommend: true, comfort: null, fit: null, topics: [] });
+});
+test("recommend must be an explicit boolean for buyer and admin", () => {
+    const msg = "Please say whether you'd recommend this product";
+    for (const make of [buyer, admin]) {
+        for (const recommend of [undefined, null, "yes", 1]) {
+            const r = make({ recommend });
+            assert.equal(r.ok, false);
+            assert.equal(r.error, msg);
+        }
+    }
+});
+test("recommend false is accepted", () => {
+    assert.equal(buyer({ recommend: false }).value.recommend, false);
+    assert.equal(admin({ recommend: false }).value.recommend, false);
 });

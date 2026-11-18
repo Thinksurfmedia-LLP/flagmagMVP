@@ -31,3 +31,14 @@ test("eligibility statuses", () => {
     assert.equal(isEligibleStatus("cancelled"), false);
     assert.deepEqual(ELIGIBLE_ORDER_STATUSES, ["paid", "processing", "shipped", "ready_for_pickup", "completed"]);
 });
+test("fit prototype keys are ignored", () => {
+    const s = summarize([{ rating: 5, fit: "constructor" }, { rating: 4, fit: "toString" }, { rating: 3, fit: "large" }]);
+    assert.equal(s.fitAvg, 3);
+});
+test("null elements and out-of-range ratings do not count", () => {
+    const s = summarize([null, undefined, { rating: 5, recommend: true }, { rating: 6 }, { rating: 0 }, { rating: 4.5 }, { rating: "5" }]);
+    assert.equal(s.count, 1);
+    assert.equal(s.avg, 5);
+    assert.equal(s.recommendPct, 100);
+    assert.deepEqual(s.histogram, { 5: 1, 4: 0, 3: 0, 2: 0, 1: 0 });
+});

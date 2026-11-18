@@ -6,13 +6,15 @@ const round1 = (n) => Math.round(n * 10) / 10;
 const mean = (nums) => (nums.length ? round1(nums.reduce((a, b) => a + b, 0) / nums.length) : null);
 
 function summarize(reviews) {
-    const list = Array.isArray(reviews) ? reviews : [];
+    const list = (Array.isArray(reviews) ? reviews : []).filter(
+        (r) => r && Number.isInteger(r.rating) && r.rating >= 1 && r.rating <= 5
+    );
     const histogram = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
     let ratingSum = 0;
     let recommended = 0;
     for (const r of list) {
-        if (histogram[r.rating] !== undefined) histogram[r.rating] += 1;
-        ratingSum += Number(r.rating) || 0;
+        histogram[r.rating] += 1;
+        ratingSum += r.rating;
         if (r.recommend === true) recommended += 1;
     }
     const count = list.length;
@@ -22,7 +24,7 @@ function summarize(reviews) {
         recommendPct: count ? Math.round((recommended / count) * 100) : 0,
         histogram,
         comfortAvg: mean(list.map((r) => r.comfort).filter((c) => [1, 2, 3].includes(c))),
-        fitAvg: mean(list.map((r) => FIT_VALUES[r.fit]).filter((f) => f !== undefined)),
+        fitAvg: mean(list.filter((r) => Object.hasOwn(FIT_VALUES, r.fit)).map((r) => FIT_VALUES[r.fit])),
     };
 }
 

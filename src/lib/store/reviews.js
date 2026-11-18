@@ -9,6 +9,7 @@ import { summarize, ELIGIBLE_ORDER_STATUSES } from "./reviewSummary.js";
 
 /** Recompute and store ratingAvg / ratingCount from the product's approved reviews. */
 export async function recomputeProductRating(productId) {
+    if (!HEX_ID_RE.test(String(productId))) return null;
     await dbConnect();
     const id = new mongoose.Types.ObjectId(String(productId));
     const ratings = await Review.find({ product: id, status: "approved" }).select("rating").lean();

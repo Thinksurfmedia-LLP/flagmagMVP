@@ -10,7 +10,7 @@ const ReviewSchema = new mongoose.Schema(
         source: { type: String, enum: ["buyer", "admin"], default: "buyer" },
         authorName: { type: String, required: true, trim: true, maxlength: 80 },
         rating: { type: Number, required: true, min: 1, max: 5 },
-        recommend: { type: Boolean, default: true },
+        recommend: { type: Boolean, required: true },
         comfort: { type: Number, enum: [1, 2, 3], default: null },
         fit: { type: String, enum: ["small", "true", "large", null], default: null },
         topics: { type: [{ type: String, enum: REVIEW_TOPICS }], default: [] },
