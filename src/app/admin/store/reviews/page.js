@@ -223,7 +223,7 @@ function StoreReviewsContent() {
             <ConfirmModal
                 open={!!deleteTarget}
                 title="Delete review?"
-                message="Delete this review permanently?"
+                message="Delete this review permanently? Deleting a buyer's review lets them write a new one; hiding doesn't."
                 confirming={deleting}
                 onConfirm={handleDelete}
                 onCancel={() => !deleting && setDeleteTarget(null)}

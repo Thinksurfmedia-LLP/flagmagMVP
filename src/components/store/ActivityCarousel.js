@@ -38,7 +38,7 @@ function GeneratedTile({ category }) {
                         )}
                     </div>
                 )}
-                <StarRating value={ratingAvg || 0} style={STAR_STYLE} />
+                <StarRating value={ratingAvg || 0} label={ratingAvg ? undefined : "No ratings yet"} style={STAR_STYLE} />
             </div>
         </div>
     );
@@ -63,7 +63,7 @@ const OWL_OPTIONS = {
 export default function ActivityCarousel({ categories }) {
     const carouselRef = useRef(null);
     const tiles = categories.filter((c) => c.activeCount > 0);
-    const tileKey = tiles.map((c) => `${c.slug}|${c.image || ""}|${c.minPrice}|${c.bestDiscountPercent}|${c.coverImage || ""}`).join(",");
+    const tileKey = tiles.map((c) => `${c.slug}|${c.image || ""}|${c.minPrice}|${c.bestDiscountPercent}|${c.coverImage || ""}|${c.ratingAvg || 0}`).join(",");
 
     useEffect(() => {
         if (!tileKey || !carouselRef.current) return undefined;

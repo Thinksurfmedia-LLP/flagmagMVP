@@ -104,8 +104,8 @@ export default function AdminReviewForm({ review = null, productId = "", onSaved
                         <select className="admin-form-input" value={form.productId} onChange={setField("productId")} disabled={isEdit} required>
                             <option value="">Select a product…</option>
                             {products.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
-                            {isEdit && !products.some((p) => p._id === form.productId) && (
-                                <option value={form.productId}>{review.product?.name || "Current product"}</option>
+                            {form.productId && !products.some((p) => p._id === form.productId) && (
+                                <option value={form.productId}>{review?.product?.name || (isEdit ? "Current product" : form.productId)}</option>
                             )}
                         </select>
                     </div>
