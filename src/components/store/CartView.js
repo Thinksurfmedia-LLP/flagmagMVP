@@ -4,13 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatPrice } from "@/lib/store/pricing";
 import { readCart, writeCart, setQty, removeLine, setCoupon, lineCount, CHANGE_EVENT, MAX_QTY } from "@/lib/store/cart";
-import { addItem, readWishlist, writeWishlist } from "@/lib/store/wishlist";
+import { addItem, hasItem, readWishlist, writeWishlist } from "@/lib/store/wishlist";
 
 const REQUOTE_DELAY_MS = 300;
 const FALLBACK_IMAGE = "/assets/images/product1.jpg";
 const ERROR_STYLE = { color: "#d62828", fontSize: 13, margin: "6px 0 0" };
 const NOTE_STYLE = { fontSize: 13, margin: "6px 0 0" };
+const SAVE_FAILED = "Couldn't save this item for later";
 const CELL_STYLE = { borderBottom: 0, paddingTop: 0 };
+
+function activateOnKey(e, action) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    action();
+}
 
 function QtyInput({ qty, onCommit }) {
     const [draft, setDraft] = useState(String(qty));
@@ -27,7 +34,7 @@ function QtyInput({ qty, onCommit }) {
     return (
         <div className="number-spinner qty">
             <span className="ns-btn">
-                <a role="button" tabIndex={0} aria-label="Decrease quantity" onClick={() => commit(qty - 1)}><i className="fa-solid fa-minus"></i></a>
+                <a role="button" tabIndex={0} aria-label="Decrease quantity" onClick={() => commit(qty - 1)} onKeyDown={(e) => activateOnKey(e, () => commit(qty - 1))}><i className="fa-solid fa-minus"></i></a>
             </span>
             <input
                 type="text"
@@ -41,16 +48,16 @@ function QtyInput({ qty, onCommit }) {
                 onKeyDown={(e) => e.key === "Enter" && commit(draft)}
             />
             <span className="ns-btn">
-                <a role="button" tabIndex={0} aria-label="Increase quantity" onClick={() => commit(qty + 1)}><i className="fa-solid fa-plus"></i></a>
+                <a role="button" tabIndex={0} aria-label="Increase quantity" onClick={() => commit(qty + 1)} onKeyDown={(e) => activateOnKey(e, () => commit(qty + 1))}><i className="fa-solid fa-plus"></i></a>
             </span>
         </div>
     );
 }
 
-function CartRow({ item, line, onQty, onRemove, onSaveForLater }) {
+function CartRow({ item, line, saveError, onQty, onRemove, onSaveForLater }) {
     const id = `later-${item.variantId}`;
     const canSave = Boolean(line && line.slug);
-    const errorText = line && line.error ? line.error : "";
+    const errorText = (line && line.error) || saveError || "";
     const backorder = line && !line.error && line.backorderQty > 0;
     return (
         <>
@@ -110,6 +117,8 @@ export default function CartView() {
     const [quote, setQuote] = useState(null);
     const [quoteFailed, setQuoteFailed] = useState(false);
     const [couponInput, setCouponInput] = useState("");
+    const [couponRejected, setCouponRejected] = useState("");
+    const [saveFailedFor, setSaveFailedFor] = useState("");
     const couponSeeded = useRef(false);
 
     useEffect(() => {
@@ -149,7 +158,12 @@ export default function CartView() {
                 });
                 const json = await res.json();
                 if (!res.ok || !json.success) throw new Error(json.error || "Quote failed");
-                setQuote(json.data);
+                setQuote({ data: json.data, key: quoteKey });
+                const rejected = json.data.coupon;
+                if (rejected && !rejected.ok) {
+                    setCouponRejected(rejected.message);
+                    if (readCart().couponCode === rejected.code) writeCart(setCoupon(readCart(), ""));
+                }
                 setQuoteFailed(false);
             } catch (err) {
                 if (err.name !== "AbortError") setQuoteFailed(true);
@@ -164,19 +178,29 @@ export default function CartView() {
     if (!cart) return <section className="cart-section section-padding"><div className="container" /></section>;
     if (cart.items.length === 0) return <EmptyCart />;
 
-    const lineFor = (variantId) => (quote ? quote.lines.find((l) => l.variantId === variantId) : undefined);
+    const quoteData = quote ? quote.data : null;
+    const lineFor = (variantId) => (quoteData ? quoteData.lines.find((l) => l.variantId === variantId) : undefined);
     const onQty = (variantId, qty) => writeCart(setQty(readCart(), variantId, qty));
     const onRemove = (variantId) => writeCart(removeLine(readCart(), variantId));
     const onSaveForLater = (line) => {
         writeWishlist(addItem(readWishlist(), { slug: line.slug, size: line.size, color: line.color }));
+        if (!hasItem(readWishlist(), line.slug)) {
+            setSaveFailedFor(line.variantId);
+            return;
+        }
+        setSaveFailedFor("");
         onRemove(line.variantId);
     };
-    const applyCoupon = () => writeCart(setCoupon(readCart(), couponInput));
+    const applyCoupon = () => {
+        setCouponRejected("");
+        writeCart(setCoupon(readCart(), couponInput));
+    };
 
-    const totals = quote ? quote.totals : null;
+    const totals = quoteData ? quoteData.totals : null;
     const grossTotal = totals ? totals.subtotal - totals.discount : 0;
-    const coupon = quote ? quote.coupon : null;
-    const canCheckout = Boolean(quote) && !quote.hasErrors && !quoteFailed;
+    const coupon = quoteData ? quoteData.coupon : null;
+    const isPending = !quote || quote.key !== quoteKey;
+    const canCheckout = Boolean(quoteData) && !quoteData.hasErrors && !quoteFailed && !isPending;
     const count = lineCount(cart);
 
     return (
@@ -203,6 +227,7 @@ export default function CartView() {
                                             key={item.variantId}
                                             item={item}
                                             line={lineFor(item.variantId)}
+                                            saveError={saveFailedFor === item.variantId ? SAVE_FAILED : ""}
                                             onQty={onQty}
                                             onRemove={onRemove}
                                             onSaveForLater={onSaveForLater}
@@ -240,9 +265,9 @@ export default function CartView() {
                                             />
                                             <button className="btn btn-secondary" type="button" onClick={applyCoupon}>Apply</button>
                                         </div>
-                                        {coupon && (
-                                            <p role="status" style={{ ...NOTE_STYLE, color: coupon.ok ? "#2a7a3b" : "#d62828" }}>
-                                                {coupon.ok ? `Coupon ${coupon.code} applied` : coupon.message}
+                                        {(couponRejected || (coupon && coupon.ok)) && (
+                                            <p role="status" style={{ ...NOTE_STYLE, color: couponRejected ? "#d62828" : "#2a7a3b" }}>
+                                                {couponRejected || `Coupon ${coupon.code} applied`}
                                             </p>
                                         )}
                                     </div>
