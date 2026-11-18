@@ -7,8 +7,8 @@ test("parsePublicQuery defaults to newest, page 1, no filters", () => {
     assert.deepEqual(q, { star: null, topic: null, sortKey: "newest", sort: { reviewedAt: -1, _id: -1 }, page: 1 });
 });
 test("parsePublicQuery maps each sort", () => {
-    assert.deepEqual(parsePublicQuery({ sort: "highest" }).sort, { rating: -1, reviewedAt: -1 });
-    assert.deepEqual(parsePublicQuery({ sort: "lowest" }).sort, { rating: 1, reviewedAt: -1 });
+    assert.deepEqual(parsePublicQuery({ sort: "highest" }).sort, { rating: -1, reviewedAt: -1, _id: -1 });
+    assert.deepEqual(parsePublicQuery({ sort: "lowest" }).sort, { rating: 1, reviewedAt: -1, _id: -1 });
     assert.equal(parsePublicQuery({ sort: "$where" }).sortKey, "newest");
 });
 test("parsePublicQuery accepts star 1-5 only", () => {

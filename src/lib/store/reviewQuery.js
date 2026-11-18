@@ -6,8 +6,8 @@ const HEX_ID_RE = /^[a-f0-9]{24}$/i;
 const STATUSES = ["pending", "approved", "hidden"];
 const SORTS = {
     newest: { reviewedAt: -1, _id: -1 },
-    highest: { rating: -1, reviewedAt: -1 },
-    lowest: { rating: 1, reviewedAt: -1 },
+    highest: { rating: -1, reviewedAt: -1, _id: -1 },
+    lowest: { rating: 1, reviewedAt: -1, _id: -1 },
 };
 
 const toPage = (raw) => {
