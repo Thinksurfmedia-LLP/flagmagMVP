@@ -32,6 +32,14 @@ test("rejects future reviewedAt, accepts past", () => {
     assert.equal(admin({ reviewedAt: "2024-01-02T00:00:00.000Z" }).ok, true);
     assert.equal(admin({ reviewedAt: "garbage" }).ok, false);
 });
+test("tolerates up to 5 minutes of clock skew and clamps to now", () => {
+    const before = Date.now();
+    const r = admin({ reviewedAt: new Date(before + 4 * 60 * 1000).toISOString() });
+    assert.equal(r.ok, true);
+    assert.ok(r.value.reviewedAt.getTime() <= Date.now());
+    assert.ok(r.value.reviewedAt.getTime() >= before);
+    assert.equal(admin({ reviewedAt: new Date(before + 6 * 60 * 1000).toISOString() }).ok, false);
+});
 test("valid buyer body returns trimmed fields and ignores authorName", () => {
     const r = buyer({ title: "  Nice  ", body: "  Loved it  ", recommend: true, comfort: 2, fit: "true", topics: ["Fit", "Quality"], authorName: "Hacker" });
     assert.equal(r.ok, true);

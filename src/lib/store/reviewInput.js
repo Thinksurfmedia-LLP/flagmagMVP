@@ -4,6 +4,7 @@ const FIT_OPTIONS = ["small", "true", "large"];
 const MAX_TITLE = 120;
 const MAX_BODY = 2000;
 const MAX_AUTHOR = 80;
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 const bad = (error) => ({ ok: false, error });
 const str = (v) => (typeof v === "string" ? v.trim() : "");
@@ -50,8 +51,9 @@ function normalizeReviewInput(body, { source } = {}) {
         if (!isBlank(b.reviewedAt)) {
             const when = new Date(b.reviewedAt);
             if (Number.isNaN(when.getTime())) return bad("Review date is invalid");
-            if (when.getTime() > Date.now()) return bad("Review date cannot be in the future");
-            value.reviewedAt = when;
+            const now = Date.now();
+            if (when.getTime() > now + CLOCK_SKEW_MS) return bad("Review date cannot be in the future");
+            value.reviewedAt = when.getTime() > now ? new Date(now) : when;
         }
     }
     return { ok: true, value };
