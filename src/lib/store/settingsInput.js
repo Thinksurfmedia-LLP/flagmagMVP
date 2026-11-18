@@ -2,7 +2,7 @@
 // requires only, so it runs under `node --test`.
 
 const { isAllowedImage } = require("./productInput.js");
-const { US_STATES, isUsState } = require("./usGeo.js");
+const { US_STATES, isUsState } = require("./usStates.js");
 
 const MAX_SETTINGS_TEXT = 5000;
 const MAX_METHODS = 10;

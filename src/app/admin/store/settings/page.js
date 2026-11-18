@@ -5,7 +5,7 @@ import AdminLayout from "@/components/AdminLayout";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/AdminToast";
 import { uploadImage } from "@/lib/uploadImage";
-import { US_STATES } from "@/lib/store/usGeo";
+import { US_STATES } from "@/lib/store/usStates";
 
 const MAX_TEXT = 5000;
 const MAX_METHODS = 10;
