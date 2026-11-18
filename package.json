@@ -22,7 +22,8 @@
     "owl.carousel": "^2.3.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "react-select": "^5.10.2"
+    "react-select": "^5.10.2",
+    "zipcodes": "8.0.0"
   },
   "devDependencies": {
     "eslint": "^9",
