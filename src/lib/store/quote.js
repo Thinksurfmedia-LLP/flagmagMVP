@@ -21,22 +21,23 @@ function mergeItems(items) {
 
 function buildLine(item, productsById) {
     const product = productsById.get(item.productId);
-    const variant = product && product.status === "active"
-        ? (product.variants || []).find((v) => String(v._id) === item.variantId)
-        : null;
-    const line = {
+    const empty = {
         productId: item.productId, variantId: item.variantId, name: "", slug: "", image: "", subtitle: "",
         size: "", color: "", sku: "", unitPrice: 0, qty: item.qty, backorderQty: 0, error: "",
     };
-    if (!product || product.status !== "active") return { ...line, error: GONE_ITEM };
-    const withProduct = {
-        ...line, name: product.name, slug: product.slug, image: (product.images && product.images[0]) || "",
-        subtitle: product.subtitle || "", unitPrice: product.price,
+    if (!product) return { ...empty, error: GONE_ITEM };
+    // Display fields are filled even for unavailable items so the cart shows which one is affected.
+    const variant = (product.variants || []).find((v) => String(v._id) === item.variantId);
+    const display = {
+        ...empty, name: product.name, slug: product.slug, image: (product.images && product.images[0]) || "",
+        subtitle: product.subtitle || "",
+        ...(variant ? { size: variant.size, color: variant.color, sku: variant.sku } : {}),
     };
-    if (!variant) return { ...withProduct, error: GONE_OPTION };
-    const base = { ...withProduct, size: variant.size, color: variant.color, sku: variant.sku };
+    if (product.status !== "active") return { ...display, error: GONE_ITEM };
+    const priced = { ...display, unitPrice: product.price };
+    if (!variant) return { ...priced, error: GONE_OPTION };
     const avail = lineAvailability({ stock: variant.stock, policy: product.soldOutPolicy, qty: item.qty });
-    return avail.ok ? { ...base, backorderQty: avail.backorderQty } : { ...base, error: avail.error };
+    return avail.ok ? { ...priced, backorderQty: avail.backorderQty } : { ...priced, error: avail.error };
 }
 
 function resolveCoupon(couponCode, coupon, subtotal, now) {

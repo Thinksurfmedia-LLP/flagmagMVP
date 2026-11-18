@@ -36,6 +36,22 @@ test("archived product gives a line error and hasErrors", () => {
     assert.equal(q.hasErrors, true);
     assert.equal(q.totals.subtotal, 0);
 });
+test("archived product still populates display fields so the cart can name it", () => {
+    const q = buildQuote(base({ products: [product({ status: "archived" })] }));
+    const l = q.lines[0];
+    assert.deepEqual([l.name, l.slug, l.image, l.subtitle, l.size, l.color], ["Jersey", "jersey", "/a.jpg", "Home", "S", "Red"]);
+    assert.equal(l.unitPrice, 0);
+    assert.equal(q.totals.subtotal, 0);
+});
+test("deleted variant keeps product display fields with empty size and color", () => {
+    const q = buildQuote(base({ items: [{ productId: PID, variantId: "9".repeat(24), qty: 1 }] }));
+    const l = q.lines[0];
+    assert.deepEqual([l.name, l.slug, l.image, l.subtitle, l.size, l.color], ["Jersey", "jersey", "/a.jpg", "Home", "", ""]);
+});
+test("missing product keeps empty display fields", () => {
+    const l = buildQuote(base({ products: [] })).lines[0];
+    assert.deepEqual([l.name, l.slug, l.image, l.subtitle, l.size, l.color], ["", "", "", "", "", ""]);
+});
 test("missing product gives the same error", () => {
     assert.equal(buildQuote(base({ products: [] })).lines[0].error, "This item is no longer available");
 });
