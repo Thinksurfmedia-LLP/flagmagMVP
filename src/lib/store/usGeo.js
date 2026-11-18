@@ -7,7 +7,7 @@ const titleCase = (s) => s.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, sep, c
 // 50 states + DC, sorted by name (zipcodes also lists Canadian provinces; filtered out here)
 const US_STATES = Object.entries(zipcodes.states.full)
     .filter(([, code]) => STATE_CODES.has(code))
-    .map(([name, code]) => ({ code, name: titleCase(name) }))
+    .map(([name, code]) => ({ code, name: titleCase(name).replace(/ Of /g, " of ") }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
 const cityCache = new Map();

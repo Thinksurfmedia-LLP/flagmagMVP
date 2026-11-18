@@ -12,3 +12,8 @@ test("zip normalize keeps leading zero and accepts ZIP+4", () => {
 });
 test("zip/state match", () => { assert.equal(zipMatchesState("02108", "MA"), true); assert.equal(zipMatchesState("02108", "NY"), false); });
 test("unknown state gives empty city list", () => assert.deepEqual(citiesForState("XX"), []));
+test("multi-word state names are properly cased", () => {
+    const name = (code) => US_STATES.find((s) => s.code === code).name;
+    assert.equal(name("DC"), "District of Columbia");
+    assert.equal(name("NH"), "New Hampshire");
+});
