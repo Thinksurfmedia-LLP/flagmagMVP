@@ -2,21 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { REVIEW_TOPICS } from "@/lib/store/reviewInput";
-import { nyDateOf, nyStartOfDayIso } from "@/lib/store/storeDates";
+import { nyDateOf, reviewDateIso } from "@/lib/store/storeDates";
 
 const FTC_NOTICE = "Only enter genuine customer feedback (US FTC rule on fake reviews, 2024).";
 const MAX_PRODUCT_PAGES = 50;
-const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 const COMFORT_OPTIONS = [["", "Not specified"], ["1", "Uncomfortable"], ["2", "Average"], ["3", "Very Comfortable"]];
 const FIT_OPTIONS = [["", "Not specified"], ["small", "Too small"], ["true", "True to size"], ["large", "Too large"]];
 
 const todayNy = () => nyDateOf(new Date().toISOString());
-// Noon New York time on the chosen date, as an ISO instant (keeps the date stable across timezones).
-const noonNyIso = (ymd) => {
-    const start = nyStartOfDayIso(ymd);
-    return start ? new Date(Date.parse(start) + HALF_DAY_MS).toISOString() : null;
-};
-
 const buildInitial = (review, productId) => ({
     productId: review?.product?._id || review?.product || productId || "",
     authorName: review?.authorName || "",
@@ -67,7 +60,7 @@ export default function AdminReviewForm({ review = null, productId = "", onSaved
         e.preventDefault();
         if (!form.recommend) return showError("Please say whether the customer would recommend this product");
         if (!isEdit && !form.productId) return showError("Please choose a product");
-        const reviewedAt = form.reviewedAt && form.reviewedAt <= todayNy() ? noonNyIso(form.reviewedAt) : null;
+        const reviewedAt = form.reviewedAt && form.reviewedAt <= todayNy() ? reviewDateIso(form.reviewedAt) : null;
         if (!reviewedAt) return showError("Please choose a review date that is not in the future");
 
         const payload = {

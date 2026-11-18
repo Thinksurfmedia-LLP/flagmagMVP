@@ -43,4 +43,14 @@ function nyDateOf(iso) {
     return Number.isNaN(d.getTime()) ? "" : dateFormat.format(d);
 }
 
-module.exports = { nyStartOfDayIso, nyEndOfDayIso, nyDateOf };
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
+
+/** Review date "YYYY-MM-DD" -> ISO of noon New York, capped at `now` so today is never in the future. */
+function reviewDateIso(ymd, now = new Date()) {
+    const start = nyStartOfDayIso(ymd);
+    if (!start) return null;
+    const noon = Date.parse(start) + HALF_DAY_MS;
+    return new Date(Math.min(noon, now.getTime())).toISOString();
+}
+
+module.exports = { nyStartOfDayIso, nyEndOfDayIso, nyDateOf, reviewDateIso };

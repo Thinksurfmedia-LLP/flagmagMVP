@@ -11,6 +11,7 @@ import { useToast } from "@/components/AdminToast";
 import { nyDateOf } from "@/lib/store/storeDates";
 
 const TABS = [["pending", "Pending"], ["approved", "Approved"], ["hidden", "Hidden"]];
+const HEX_ID_RE = /^[a-f0-9]{24}$/i;
 const EXCERPT_LENGTH = 140;
 
 const excerpt = (text) => (text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH).trimEnd()}…` : text);
@@ -19,7 +20,8 @@ const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 function StoreReviewsContent() {
     const { user } = useAuth();
     const { showSuccess, showError } = useToast();
-    const addProductId = useSearchParams().get("add");
+    const addParam = useSearchParams().get("add");
+    const addProductId = addParam && HEX_ID_RE.test(addParam) ? addParam : "";
     const isAdmin = user?.role === "admin";
 
     const [tab, setTab] = useState("pending");
@@ -56,9 +58,10 @@ function StoreReviewsContent() {
     }, [tab, page, showError]);
 
     useEffect(() => { if (isAdmin) fetchReviews(); }, [isAdmin, fetchReviews]);
-    useEffect(() => { if (isAdmin) fetchPendingCount(); }, [isAdmin, fetchPendingCount]);
+    // The Pending tab's own list request already reports the pending total.
+    useEffect(() => { if (isAdmin && tab !== "pending") fetchPendingCount(); }, [isAdmin, tab, fetchPendingCount]);
 
-    const refresh = () => { fetchReviews(); fetchPendingCount(); };
+    const refresh = () => { fetchReviews(); if (tab !== "pending") fetchPendingCount(); };
     const selectTab = (key) => { setTab(key); setPage(1); };
 
     const setStatus = async (review, status) => {
