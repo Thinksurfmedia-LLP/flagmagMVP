@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import StarRating from "@/components/store/StarRating";
 import ReviewFormModal from "@/components/store/ReviewFormModal";
 import { REVIEW_TOPICS } from "@/lib/store/reviewInput";
-import { markerPercent } from "@/lib/store/reviewSummary";
+import { markerPercent, markerOffset } from "@/lib/store/reviewSummary";
 
 const STAR_ROWS = [5, 4, 3, 2, 1];
 const COMFORT_LABELS = ["Uncomfortable", "Average", "Very Comfortable"];
@@ -30,13 +30,38 @@ const formatDate = (value) => {
     return Number.isNaN(d.getTime()) ? "" : dateFormat.format(d);
 };
 
+/** Centers (px from the group's left edge) of the template's three point markers. */
+const measurePoints = (group) => {
+    const left = group.getBoundingClientRect().left;
+    return [...group.querySelectorAll(".form-check label img")].map((img) => {
+        const box = img.getBoundingClientRect();
+        return box.left + box.width / 2 - left;
+    });
+};
+
 /** Comfort / Fit scale: the template's three points plus a marker at the average. */
 function Scale({ title, name, labels, average }) {
+    const groupRef = useRef(null);
+    const [points, setPoints] = useState(null);
     const percent = markerPercent(average);
+
+    // The points sit at the label centers (uneven widths), so place the marker between the measured points.
+    useEffect(() => {
+        const group = groupRef.current;
+        if (!group || percent === null) return undefined;
+        // ResizeObserver reports every observed element once on observe, so this also takes the first measurement.
+        const observer = new ResizeObserver(() => setPoints(measurePoints(group)));
+        observer.observe(group);
+        group.querySelectorAll(".form-check").forEach((el) => observer.observe(el));
+        return () => observer.disconnect();
+    }, [percent]);
+
+    const offset = markerOffset(average, points);
+    const left = offset === null ? `${percent}%` : `${offset}px`;
     return (
         <div className="comfort-area">
             <h6>{title}</h6>
-            <div className="form-group">
+            <div className="form-group" ref={groupRef}>
                 {labels.map((text, i) => (
                     <div className="form-check" key={text}>
                         <input className="" type="radio" name={name} id={`${name}${i + 1}`} disabled />
@@ -51,7 +76,7 @@ function Scale({ title, name, labels, average }) {
                 {percent !== null && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src="/assets/images/icon-circle.png" alt="" data-testid={`${name}-marker`}
-                        style={{ ...MARKER_STYLE, left: `${percent}%` }} />
+                        style={{ ...MARKER_STYLE, left }} />
                 )}
             </div>
         </div>

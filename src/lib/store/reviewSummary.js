@@ -34,6 +34,18 @@ function markerPercent(avg1to3) {
     return Math.min(100, Math.max(0, ((Number(avg1to3) - 1) / 2) * 100));
 }
 
-const isEligibleStatus = (status) => ELIGIBLE_ORDER_STATUSES.includes(status);
+/**
+ * Pixel offset of an average on a scale whose three points sit at measured `centers`
+ * (piecewise linear: 1 -> centers[0], 2 -> centers[1], 3 -> centers[2]); null when unknown.
+ */
+function markerOffset(avg1to3, centers) {
+    const percent = markerPercent(avg1to3);
+    if (percent === null || !Array.isArray(centers) || centers.length !== 3 || !centers.every(Number.isFinite)) return null;
+    const position = percent / 50; // 0..2 along the three points
+    const i = position >= 1 ? 1 : 0;
+    return centers[i] + (centers[i + 1] - centers[i]) * (position - i);
+}
 
-module.exports = { summarize, markerPercent, isEligibleStatus, ELIGIBLE_ORDER_STATUSES };
+const isEligibleStatus =(status) => ELIGIBLE_ORDER_STATUSES.includes(status);
+
+module.exports = { summarize, markerPercent, markerOffset, isEligibleStatus, ELIGIBLE_ORDER_STATUSES };

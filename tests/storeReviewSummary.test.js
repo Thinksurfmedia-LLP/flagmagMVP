@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { summarize, markerPercent, isEligibleStatus, ELIGIBLE_ORDER_STATUSES } = require("../src/lib/store/reviewSummary.js");
+const { summarize, markerPercent, markerOffset, isEligibleStatus, ELIGIBLE_ORDER_STATUSES } = require("../src/lib/store/reviewSummary.js");
 
 test("empty set", () =>
     assert.deepEqual(summarize([]), { count: 0, avg: 0, recommendPct: 0, histogram: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, comfortAvg: null, fitAvg: null }));
@@ -41,4 +41,18 @@ test("null elements and out-of-range ratings do not count", () => {
     assert.equal(s.avg, 5);
     assert.equal(s.recommendPct, 100);
     assert.deepEqual(s.histogram, { 5: 1, 4: 0, 3: 0, 2: 0, 1: 0 });
+});
+test("marker offset follows the measured scale points", () => {
+    const centers = [48, 284, 529];
+    assert.equal(markerOffset(1, centers), 48);
+    assert.equal(markerOffset(2, centers), 284);
+    assert.equal(markerOffset(3, centers), 529);
+    assert.equal(markerOffset(1.5, centers), 166);
+    assert.equal(markerOffset(2.5, centers), 406.5);
+    assert.equal(markerOffset(0, centers), 48);
+    assert.equal(markerOffset(9, centers), 529);
+    assert.equal(markerOffset(null, centers), null);
+    assert.equal(markerOffset(2, null), null);
+    assert.equal(markerOffset(2, [1, 2]), null);
+    assert.equal(markerOffset(2, [1, NaN, 3]), null);
 });
