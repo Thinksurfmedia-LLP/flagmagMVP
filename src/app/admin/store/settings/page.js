@@ -313,7 +313,7 @@ export default function StoreSettingsPage() {
                                     <span className="admin-toggle-track" aria-hidden="true"></span>
                                     Offer gift wrap
                                 </label>
-                                <label htmlFor="gift-wrap-price" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+                                <label htmlFor="gift-wrap-price" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: giftWrap.enabled ? "#1a1d26" : "#9a9eae" }}>
                                     Price
                                     <span className="admin-input-affix is-prefix" style={{ width: 110 }}>
                                         <span aria-hidden="true">$</span>
