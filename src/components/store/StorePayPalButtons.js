@@ -6,6 +6,7 @@ import Script from "next/script";
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const START_FAILED = "Could not start the payment. Please try again.";
 const CAPTURE_FAILED = "Payment couldn't be confirmed — please contact us";
+const SDK_FAILED = "PayPal couldn't be loaded. Please check your connection or disable content blockers, then reload the page.";
 
 async function postJson(url, body) {
     const res = await fetch(url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
@@ -97,6 +98,8 @@ export default function StorePayPalButtons({ getBody, onPaid, onError }) {
                 strategy="afterInteractive"
                 // onReady (unlike onLoad) also fires on a remount after the SDK is already on the page.
                 onReady={() => setSdkReady(true)}
+                // Without this a blocked or failed SDK leaves the buyer with no pay button and no message.
+                onError={() => propsRef.current.onError(SDK_FAILED)}
             />
             <div ref={containerRef} />
         </div>
