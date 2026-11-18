@@ -1,27 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { readCart, lineCount, CHANGE_EVENT, STORAGE_KEY } from "@/lib/store/cart";
+import { useCartCount } from "@/components/store/useStoreCounts";
 
 /** "My Cart" button with a count badge once something is in the cart. */
 export default function CartLink() {
-    const [count, setCount] = useState(0);
-
-    useEffect(() => {
-        const sync = () => setCount(lineCount(readCart()));
-        // `storage` fires for every key; only the cart's matters (null key = storage cleared).
-        const onStorage = (e) => {
-            if (e.key === null || e.key === STORAGE_KEY) sync();
-        };
-        sync();
-        window.addEventListener(CHANGE_EVENT, sync);
-        window.addEventListener("storage", onStorage);
-        return () => {
-            window.removeEventListener(CHANGE_EVENT, sync);
-            window.removeEventListener("storage", onStorage);
-        };
-    }, []);
+    const count = useCartCount();
 
     return (
         <Link href="/cart" className="btn btn-info-primary">

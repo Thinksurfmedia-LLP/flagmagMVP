@@ -1,0 +1,68 @@
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    color: #fff;
+}
+
+.table th {
+    text-align: left;
+    padding: 12px 14px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.7;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.table td {
+    padding: 16px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* style.css paints every link var(--bs-dark), which vanishes on the dark background. */
+.link {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.number {
+    font-weight: 700;
+}
+
+.cards {
+    display: none;
+}
+
+.card {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    color: #fff;
+}
+
+.cardRow {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+}
+
+.cardLabel {
+    opacity: 0.7;
+}
+
+.empty {
+    text-align: center;
+    color: #fff;
+}
+
+@media (max-width: 767px) {
+    .table {
+        display: none;
+    }
+
+    .cards {
+        display: block;
+    }
+}

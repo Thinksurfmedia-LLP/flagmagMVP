@@ -1,23 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { readWishlist, CHANGE_EVENT } from "@/lib/store/wishlist";
+import { useWishlistCount } from "@/components/store/useStoreCounts";
 
 /** "My Wishlist" button with a count badge once something is saved. */
 export default function WishlistLink() {
-    const [count, setCount] = useState(0);
-
-    useEffect(() => {
-        const sync = () => setCount(readWishlist().length);
-        sync();
-        window.addEventListener(CHANGE_EVENT, sync);
-        window.addEventListener("storage", sync);
-        return () => {
-            window.removeEventListener(CHANGE_EVENT, sync);
-            window.removeEventListener("storage", sync);
-        };
-    }, []);
+    const count = useWishlistCount();
 
     return (
         <Link href="/wishlist" className="btn btn-info-primary">
