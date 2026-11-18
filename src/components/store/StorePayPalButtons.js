@@ -7,6 +7,8 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 const START_FAILED = "Could not start the payment. Please try again.";
 const CAPTURE_FAILED = "Payment couldn't be confirmed — please contact us";
 const SDK_FAILED = "PayPal couldn't be loaded. Please check your connection or disable content blockers, then reload the page.";
+const RENDER_FAILED = "The PayPal buttons couldn't be shown. Please reload the page and try again.";
+const DECLINED = "Your payment was declined — please try another payment method.";
 
 async function postJson(url, body) {
     const res = await fetch(url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
@@ -24,16 +26,18 @@ async function postJson(url, body) {
  * widget re-renders only when validity flips. Everything the buttons need at click time is read
  * through refs, so createOrder always posts the current form state.
  *
- * getBody() -> checkout request body; onPaid({ orderId, pending, message }); onError(message).
+ * getBody() -> checkout request body; onPaid({ orderId, pending, message }); onError(message);
+ * onLocked(message): the payment must not be retried (amount mismatch) — the parent hides the buttons.
+ * A decline (402) or any other failure goes to onError: the cart is kept and the buttons stay usable.
  */
-export default function StorePayPalButtons({ getBody, onPaid, onError }) {
+export default function StorePayPalButtons({ getBody, onPaid, onError, onLocked }) {
     const containerRef = useRef(null);
     const [sdkReady, setSdkReady] = useState(false);
     const clientId = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID;
 
-    const propsRef = useRef({ getBody, onPaid, onError });
+    const propsRef = useRef({ getBody, onPaid, onError, onLocked });
     useEffect(() => {
-        propsRef.current = { getBody, onPaid, onError };
+        propsRef.current = { getBody, onPaid, onError, onLocked };
     });
     const orderIdRef = useRef("");
     const reportedRef = useRef(false);
@@ -70,7 +74,14 @@ export default function StorePayPalButtons({ getBody, onPaid, onError }) {
                         propsRef.current.onPaid({ orderId, pending: status === 202, message: status === 202 ? (json && json.error) || "" : "" });
                         return;
                     }
-                    report((json && json.error) || CAPTURE_FAILED);
+                    const message = (json && json.error) || (status === 402 ? DECLINED : CAPTURE_FAILED);
+                    if (json && json.code === "amount_mismatch") {
+                        reportedRef.current = true;
+                        propsRef.current.onLocked(message);
+                        return;
+                    }
+                    // 402 (declined) and other failures: show why; the cart stays and the buyer can try again.
+                    report(message);
                 } catch {
                     report(CAPTURE_FAILED);
                 }
@@ -81,8 +92,13 @@ export default function StorePayPalButtons({ getBody, onPaid, onError }) {
             },
         });
 
-        buttons.render(container);
+        let closed = false;
+        // render() returns a promise that rejects (or may throw) when the buttons can't be shown.
+        (async () => buttons.render(container))().catch(() => {
+            if (!closed) report(RENDER_FAILED);
+        });
         return () => {
+            closed = true;
             buttons.close?.();
         };
     }, [sdkReady]);

@@ -184,6 +184,7 @@ export default function CheckoutView({ user, methods, giftWrap }) {
     const [citiesLoading, setCitiesLoading] = useState(false);
     const [citiesError, setCitiesError] = useState("");
     const [payError, setPayError] = useState("");
+    const [payLocked, setPayLocked] = useState(""); // amount mismatch: no more PayPal tries this session
     const [pending, setPending] = useState(null);
     const couponSeeded = useRef(false);
     const doneRef = useRef(false);
@@ -291,7 +292,9 @@ export default function CheckoutView({ user, methods, giftWrap }) {
     const quoteData = quote && quote.key === quoteKey ? quote.data : null;
     const hasLineError = quoteData ? quoteData.lines.some((l) => l.error) : false;
     const quoteProblem = hasLineError ? "Some items in your cart are unavailable" : (quoteData && quoteData.methodError) || "";
-    const blocker = missing || quoteProblem;
+    // Never offer PayPal without a server quote for the current cart and options.
+    const quoteMissing = quoteData ? "" : quoteFailed ? "Totals unavailable — please try again" : "Calculating your totals…";
+    const blocker = missing || quoteMissing || quoteProblem;
 
     // The PayPal callbacks read the form through this ref so they always post the current state.
     const formRef = useRef();
@@ -346,9 +349,10 @@ export default function CheckoutView({ user, methods, giftWrap }) {
                         <div className="checkout">
                             <div className="heading-part">
                                 <h3>Checkout</h3>
-                                {user.email
-                                    ? <span>Signed in as {user.email}</span>
-                                    : <a href="/login?redirect=/checkout" className="btn btn-info-primary">Already have an account</a>}
+                                {user.email && <span style={{ marginLeft: "auto" }}>Signed in as {user.email}</span>}
+                                <a href="/login?redirect=/checkout" className="btn btn-info-primary">
+                                    {user.email ? "Switch account" : "Already have an account"}
+                                </a>
                             </div>
 
                             <div className="item">
@@ -432,14 +436,19 @@ export default function CheckoutView({ user, methods, giftWrap }) {
                             </ul>
 
                             {quoteFailed && <p role="alert" style={ERROR_STYLE}>We could not refresh your totals. Please try again.</p>}
-                            {payError && <p role="alert" style={ERROR_STYLE}>{payError}</p>}
-                            {blocker ? (
+                            {payError && !payLocked && <p role="alert" style={ERROR_STYLE}>{payError}</p>}
+                            {payLocked ? (
+                                <>
+                                    <p role="alert" style={ERROR_STYLE}>{payLocked}<br />Please don&apos;t retry — we&apos;ll contact you.</p>
+                                    <button type="button" className="btn btn-primary w-100" disabled>Proceed to Checkout</button>
+                                </>
+                            ) : blocker ? (
                                 <>
                                     <button type="button" className="btn btn-primary w-100" disabled>Proceed to Checkout</button>
                                     <p style={NOTE_STYLE}>{blocker}</p>
                                 </>
                             ) : (
-                                <StorePayPalButtons getBody={getBody} onPaid={onPaid} onError={setPayError} />
+                                <StorePayPalButtons getBody={getBody} onPaid={onPaid} onError={setPayError} onLocked={setPayLocked} />
                             )}
                         </div>
                     </div>
