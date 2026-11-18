@@ -244,6 +244,17 @@ export default function ProductReviews({ slug }) {
                             <StarRating value={r.rating} />
                             {r.verified && <small className="d-block mb-2">Verified buyer</small>}
                             <p>{r.body}</p>
+                            <div className="info">
+                                <h6>Helpful</h6>
+                                <div className="form-check" title="Coming soon">
+                                    <input type="radio" name={`Helpful-${r._id}`} id={`h1-${r._id}`} disabled aria-disabled="true" title="Coming soon" />
+                                    <label htmlFor={`h1-${r._id}`}><i className="fa-regular fa-thumbs-up"></i></label>
+                                </div>
+                                <div className="form-check" title="Coming soon">
+                                    <input type="radio" name={`Helpful-${r._id}`} id={`h2-${r._id}`} disabled aria-disabled="true" title="Coming soon" />
+                                    <label htmlFor={`h2-${r._id}`}><i className="fa-regular fa-thumbs-down"></i></label>
+                                </div>
+                            </div>
                         </div>
                     ))}
                     <Pagination page={meta.page} pageCount={meta.pageCount} onPage={setPage} />
