@@ -156,7 +156,8 @@ export async function flagPaymentProblem(orderId, { reason, captureId, userId, n
     return Order.findOneAndUpdate(
         { _id: orderId, status: "pending_payment", "needsReview.reasons": { $ne: reason } },
         {
-            $set: { "needsReview.flag": true, "paypal.captureId": captureId },
+            // No capture id when PayPal gave none (payment_unconfirmed): keep whatever is stored.
+            $set: { "needsReview.flag": true, ...(captureId ? { "paypal.captureId": captureId } : {}) },
             $addToSet: { "needsReview.reasons": reason },
             $push: { history: { status: "pending_payment", at: now, by: userId, note: PROBLEM_NOTES[reason] || reason } },
         },
