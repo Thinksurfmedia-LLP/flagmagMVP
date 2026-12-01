@@ -110,6 +110,7 @@ const NAV_ITEMS = [
             // { label: "Permission", href: "/admin/roles", icon: "fa-solid fa-shield-halved", perm: "manage_users" },
             { label: "Amenities", href: "/admin/amenities", icon: "fa-solid fa-list-check", perm: "manage_users" },
             { label: "Registrations", href: "/admin/registrations", icon: "fa-solid fa-clipboard-list", perm: "admin_only" },
+            { label: "Trash", href: "/admin/trash", icon: "fa-solid fa-trash-can-arrow-up", perm: "admin_only" },
         ],
     },
     {
