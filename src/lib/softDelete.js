@@ -75,8 +75,10 @@ function softDeletePlugin(schema) {
     schema.pre("aggregate", applyLiveAggregateStage);
 
     // Sets deletedAt/deletedBy on every doc matching `filter` that is still live.
-    schema.statics.softDeleteMany = function softDeleteMany(filter, { by = null, session } = {}) {
-        return this.updateMany(filter, { $set: softDeleteFields(by) }, { session });
+    // `now` lets a parent and its cascade children share one deletedAt, so a
+    // restore of the parent brings back exactly the children deleted with it.
+    schema.statics.softDeleteMany = function softDeleteMany(filter, { by = null, session, now } = {}) {
+        return this.updateMany(filter, { $set: softDeleteFields(by, now) }, { session });
     };
 
     schema.methods.softDelete = async function softDelete(by = null, { session } = {}) {

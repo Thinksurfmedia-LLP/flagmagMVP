@@ -183,6 +183,7 @@ export default function AdminTrashPage() {
                 title="Restore item"
                 message={target ? restoreConfirmMessage(type, target.name) : ""}
                 confirmLabel="Restore"
+                confirmingLabel="Restoring..."
                 danger={false}
                 confirming={restoring}
                 onConfirm={confirmRestore}

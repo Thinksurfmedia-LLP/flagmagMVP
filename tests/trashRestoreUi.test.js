@@ -6,9 +6,12 @@ test("player restore message does not mention games", () => {
     assert.equal(restoreConfirmMessage("player", "Ace"), 'Restore "Ace"?');
 });
 
-test("team and league restore messages say games are restored too", () => {
+test("team restore message says games are restored too", () => {
     assert.match(restoreConfirmMessage("team", "Trojans"), /Games deleted with it will be restored too\./);
-    assert.match(restoreConfirmMessage("league", "Chino"), /Games deleted with it will be restored too\./);
+});
+
+test("league restore message does not claim games were deleted with it", () => {
+    assert.equal(restoreConfirmMessage("league", "Chino"), 'Restore "Chino"?');
 });
 
 test("game restore message states the team and league prerequisite", () => {

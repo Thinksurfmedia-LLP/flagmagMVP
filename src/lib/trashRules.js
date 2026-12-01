@@ -17,7 +17,10 @@ const TRASH_TYPES = {
 const TRASH_PAGE_SIZE = 20;
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 
-// Child core docs restored with a parent. Each filter receives the parent id.
+// Child core docs soft-deleted with a parent and restored with it. Each filter
+// receives the parent id. Deleting a team trashes its games (see
+// api/teams/[id] DELETE). A league is NOT listed: its DELETE refuses while any
+// team, schedule or game still references it, so no game is ever trashed with it.
 const CASCADE_RULES = {
     player: [],
     game: [],
@@ -27,7 +30,7 @@ const CASCADE_RULES = {
             filter: (id) => ({ $or: [{ "teamA.teamId": id }, { "teamB.teamId": id }] }),
         },
     ],
-    league: [{ type: "game", filter: (id) => ({ league: id }) }],
+    league: [],
 };
 
 function isTrashType(type) {

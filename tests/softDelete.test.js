@@ -56,3 +56,8 @@ test("softDeleteFields stores null for a missing or malformed actor", () => {
     assert.equal(softDeleteFields("not-an-id").deletedBy, null);
     assert.equal(softDeleteFields(12345).deletedBy, null);
 });
+
+test("softDeleteFields stamps a caller-supplied timestamp so parent and children match", () => {
+    const now = new Date("2026-12-01T10:00:00Z");
+    assert.equal(softDeleteFields(null, now).deletedAt, now);
+});

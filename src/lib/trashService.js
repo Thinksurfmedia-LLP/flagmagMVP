@@ -73,6 +73,16 @@ async function findTrashedDoc(type, id) {
         .lean();
 }
 
+// Soft-deletes the live cascade children of a doc (see trashRules.js) in the
+// caller's session, stamped with the parent's `now` so restoreTrashedDoc can
+// match them. Already-trashed children keep their earlier deletedAt.
+export async function softDeleteCascadeChildren(type, id, { by, session, now }) {
+    const parentId = new mongoose.Types.ObjectId(String(id));
+    for (const rule of cascadeRulesFor(type)) {
+        await MODELS[rule.type].softDeleteMany(rule.filter(parentId), { by, session, now });
+    }
+}
+
 // Restores one trashed doc plus its cascade children (see trashRules.js).
 // Returns { ok: true, restored } or { ok: false, status, error }.
 export async function restoreTrashedDoc({ type, id }) {

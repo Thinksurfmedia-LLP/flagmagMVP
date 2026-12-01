@@ -8,6 +8,7 @@ export default function ConfirmModal({
     title = "Are you sure?",
     message,
     confirmLabel = "Delete",
+    confirmingLabel = "Deleting...",
     cancelLabel = "Cancel",
     danger = true,
     confirming = false,
@@ -37,7 +38,7 @@ export default function ConfirmModal({
                         onClick={onConfirm}
                         disabled={confirming}
                     >
-                        {confirming ? "Deleting..." : confirmLabel}
+                        {confirming ? confirmingLabel : confirmLabel}
                     </button>
                 </div>
             </div>

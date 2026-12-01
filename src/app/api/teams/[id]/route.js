@@ -6,6 +6,8 @@ import User from "@/models/User";
 import { requireAnyPermission, hasRole } from "@/lib/apiAuth";
 import { reconcilePlayerStatuses } from "@/lib/playerRosterSync";
 import { parseJerseyNumber, findBlockingJerseyConflicts, getChangedEntries } from "@/lib/rosterJersey";
+import { inTransaction } from "@/lib/teamJerseyGuard";
+import { softDeleteCascadeChildren } from "@/lib/trashService";
 
 function populateTeam(query) {
     return query
@@ -398,7 +400,14 @@ export async function DELETE(request, { params }) {
 
         // Sync user roles for all players on the deleted team
         const teamPlayers = await Player.find({ _id: { $in: teamPlayerIds }, user: { $ne: null } }).select("user").lean();
-        await Team.softDeleteMany({ _id: id }, { by: auth.user.id });
+        // Team and its games share one transaction and one deletedAt, so the
+        // Trash restore cascade (trashService.restoreTrashedDoc) brings back
+        // exactly the games deleted with this team.
+        const now = new Date();
+        await inTransaction(async (session) => {
+            await Team.softDeleteMany({ _id: id }, { by: auth.user.id, session, now });
+            await softDeleteCascadeChildren("team", team._id, { by: auth.user.id, session, now });
+        });
         for (const tp of teamPlayers) {
             await syncUserRole(tp.user);
         }

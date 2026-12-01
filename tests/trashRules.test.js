@@ -2,9 +2,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
     TRASH_TYPES,
+    CASCADE_RULES,
+    isTrashType,
     parseTrashQuery,
     parseRestoreRequest,
     cascadeRulesFor,
+    restoreConfirmMessage,
     trashDisplayName,
 } = require("../src/lib/trashRules.js");
 
@@ -37,12 +40,30 @@ test("parseRestoreRequest requires a known type and a valid ObjectId", () => {
     assert.equal(parseRestoreRequest({ type: "game", id: { $ne: null } }).ok, false);
 });
 
-test("cascadeRulesFor returns linked games for teams and leagues only", () => {
+test("cascadeRulesFor returns linked games for teams only", () => {
     assert.deepEqual(cascadeRulesFor("player"), []);
     assert.deepEqual(cascadeRulesFor("game"), []);
     assert.equal(cascadeRulesFor("team")[0].type, "game");
-    assert.equal(cascadeRulesFor("league")[0].type, "game");
+    assert.deepEqual(cascadeRulesFor("league"), []);
     assert.deepEqual(cascadeRulesFor("unknown"), []);
+});
+
+test("every cascade child type is a known trash type", () => {
+    for (const rules of Object.values(CASCADE_RULES)) {
+        for (const rule of rules) assert.ok(isTrashType(rule.type), rule.type);
+    }
+});
+
+test("restoreConfirmMessage names the games restored with a team, and nothing for leagues", () => {
+    assert.equal(
+        restoreConfirmMessage("team", "Trojans"),
+        'Restore "Trojans"? Games deleted with it will be restored too.',
+    );
+    assert.equal(restoreConfirmMessage("league", "Fall"), 'Restore "Fall"?');
+    assert.equal(
+        restoreConfirmMessage("game", "A vs B"),
+        'Restore "A vs B"? A game can only be restored while its teams and league are active.',
+    );
 });
 
 test("team cascade filter matches games on either side", () => {

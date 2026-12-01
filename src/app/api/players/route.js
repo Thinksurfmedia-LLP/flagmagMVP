@@ -12,6 +12,7 @@ import { withRosterTeams } from "@/lib/playerRosterTeams";
 import { STAND_IN_NAME_RE } from "@/lib/playerMergePlan";
 import { playerIdentifiers } from "@/lib/playerMerge";
 import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
+import { isDuplicateKeyError, duplicatePlayerMessage } from "@/lib/duplicateErrors";
 
 const RECONCILE_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -144,6 +145,12 @@ export async function POST(request) {
         const player = await Player.create(body);
         return NextResponse.json({ success: true, data: player }, { status: 201 });
     } catch (error) {
+        if (isDuplicateKeyError(error)) {
+            return NextResponse.json(
+                { success: false, error: duplicatePlayerMessage(error.keyValue?.name) },
+                { status: 409 }
+            );
+        }
         return NextResponse.json({ success: false, error: error.message }, { status: error.status || 500 });
     }
 }
