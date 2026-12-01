@@ -4,7 +4,8 @@ import Organization from "@/models/Organization";
 import League from "@/models/League";
 import { computeSeasonStats, isNoStatsTeamName } from "@/lib/statsAggregation";
 import { passingDerived } from "@/lib/importedStats";
-import { parseLeagueFilters, parseSeasonIds, buildLeagueQuery } from "@/lib/leagueFilters";
+import { parseLeagueFilters, parseSeasonIds, buildLeagueQuery, excludePlayoffLeagues } from "@/lib/leagueFilters";
+import { parseStatType } from "@/lib/statType";
 
 /**
  * GET /api/organizations/[slug]/seasons/leaderboard?seasons=id1,id2&statType=passing&location=...&category=...
@@ -19,7 +20,9 @@ export async function GET(request, { params }) {
         const { slug } = await params;
         const { searchParams } = new URL(request.url);
         const seasonIds = parseSeasonIds(searchParams.get("seasons"));
-        const statType = searchParams.get("statType") || "passing";
+        const parsedStat = parseStatType(searchParams.get("statType"));
+        if (parsedStat.error) return NextResponse.json({ error: parsedStat.error }, { status: 400 });
+        const { statType } = parsedStat;
 
         const parsed = parseLeagueFilters({
             location: searchParams.get("location"),
@@ -41,7 +44,7 @@ export async function GET(request, { params }) {
 
         // Season leaderboard is regular-season only — playoffs (including
         // combined brackets like "CASH COUNTIES XXIII") don't count toward it.
-        const regularSeasonLeagues = leagues.filter((l) => l.leagueType !== "playoffs");
+        const regularSeasonLeagues = excludePlayoffLeagues(leagues);
         if (regularSeasonLeagues.length === 0) return NextResponse.json({ players: [] });
 
         // Aggregate stats across all leagues, keeping separate rows per player-team combination

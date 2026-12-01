@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import Organization from "@/models/Organization";
 import League from "@/models/League";
-import { parseSeasonIds, collectLeagueLocations } from "@/lib/leagueFilters";
+import { parseSeasonIds, collectLeagueLocations, excludePlayoffLeagues } from "@/lib/leagueFilters";
 
 /**
  * GET /api/organizations/[slug]/seasons/locations?seasons=id1,id2
@@ -23,9 +23,10 @@ export async function GET(request, { params }) {
         const leagues = await League.find({
             organization: org._id,
             season: { $in: seasonIds },
-        }).select("location locations").lean();
+        }).select("location locations leagueType").lean();
 
-        return NextResponse.json({ locations: collectLeagueLocations(leagues) });
+        // Same regular-season scope as the leaderboard, so every picker entry matches something.
+        return NextResponse.json({ locations: collectLeagueLocations(excludePlayoffLeagues(leagues)) });
     } catch (error) {
         console.error("Season locations error:", error);
         return NextResponse.json({ error: error.message }, { status: 500 });

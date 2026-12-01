@@ -6,6 +6,7 @@ const {
     parseSeasonIds,
     buildLeagueQuery,
     collectLeagueLocations,
+    excludePlayoffLeagues,
 } = require("../src/lib/leagueFilters.js");
 
 const SEASON_A = "6ae8de37e6896bb733f10d4c";
@@ -68,4 +69,37 @@ test("collectLeagueLocations merges location and locations, trimmed and sorted",
 test("collectLeagueLocations returns an empty list when nothing is set", () => {
     assert.deepEqual(collectLeagueLocations([{ location: "", locations: [] }, {}]), []);
     assert.deepEqual(collectLeagueLocations([]), []);
+});
+
+test("buildLeagueQuery location match tolerates whitespace around the stored value", () => {
+    const query = buildLeagueQuery({ organizationId: "org", seasonIds: [SEASON_A], location: "Austin" });
+    const [byLocation, byLocations] = query.$or;
+    assert.ok(byLocation.location.test("Austin "));
+    assert.ok(byLocation.location.test("  austin\t"));
+    assert.ok(byLocations.locations.test(" AUSTIN "));
+    assert.equal(byLocation.location.test("Austin Heights"), false);
+});
+
+test("buildLeagueQuery category match tolerates whitespace and stays anchored", () => {
+    const query = buildLeagueQuery({ organizationId: "org", seasonIds: [SEASON_A], category: "Youth" });
+    assert.ok(query.category.test(" youth "));
+    assert.equal(query.category.test("Youth League"), false);
+    assert.equal(query.category.test("Old Youth"), false);
+});
+
+test("excludePlayoffLeagues drops only playoffs leagues", () => {
+    const leagues = [
+        { name: "Spring", leagueType: "regular" },
+        { name: "Cup", leagueType: "playoffs" },
+        { name: "Legacy" },
+    ];
+    assert.deepEqual(excludePlayoffLeagues(leagues).map((l) => l.name), ["Spring", "Legacy"]);
+});
+
+test("location picker source excludes playoff-only locations", () => {
+    const leagues = [
+        { location: "Austin", leagueType: "regular" },
+        { location: "Houston", leagueType: "playoffs" },
+    ];
+    assert.deepEqual(collectLeagueLocations(excludePlayoffLeagues(leagues)), ["Austin"]);
 });

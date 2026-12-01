@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import GameStat from "@/models/GameStat";
 import { exactRegex } from "@/lib/searchRegex";
+import { parseStatType } from "@/lib/statType";
 
 export async function GET(request, { params }) {
     try {
@@ -9,7 +10,9 @@ export async function GET(request, { params }) {
         const { gameId } = await params;
         const { searchParams } = new URL(request.url);
         const team = searchParams.get("team") || "";
-        const statType = searchParams.get("statType") || "passing";
+        const parsedStat = parseStatType(searchParams.get("statType"));
+        if (parsedStat.error) return NextResponse.json({ error: parsedStat.error }, { status: 400 });
+        const { statType } = parsedStat;
 
         const filter = { game: gameId, statType };
         // Exact team name, escaped — this route is public, and the raw

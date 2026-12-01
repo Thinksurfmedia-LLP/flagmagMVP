@@ -2,7 +2,7 @@
 // (GET /api/organizations/[slug]/seasons/leaderboard and .../seasons/locations).
 // Pure CommonJS so it runs under `node --test`.
 
-const { exactRegex } = require("./searchRegex.js");
+const { escapeRegex, normalize } = require("./searchRegex.js");
 
 const MAX_FILTER_LENGTH = 100;
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
@@ -43,17 +43,38 @@ function parseSeasonIds(value) {
 }
 
 /**
+ * Case-insensitive whole-value match that tolerates surrounding whitespace on
+ * the stored value, so "Austin " still matches the trimmed "Austin" the
+ * locations picker shows. Null when there is nothing to match.
+ */
+function wholeValueRegex(input) {
+    const text = normalize(input);
+    return text === null ? null : new RegExp(`^\\s*${escapeRegex(text)}\\s*$`, "i");
+}
+
+/**
  * Mongo filter for an org's leagues in the given seasons, narrowed by
  * location (matches League.location or any entry of League.locations) and
  * category. Both comparisons are case-insensitive whole-value matches.
  */
 function buildLeagueQuery({ organizationId, seasonIds, location, category }) {
     const query = { organization: organizationId, season: { $in: seasonIds } };
-    const locationRe = exactRegex(location);
+    const locationRe = wholeValueRegex(location);
     if (locationRe) query.$or = [{ location: locationRe }, { locations: locationRe }];
-    const categoryRe = exactRegex(category);
+    const categoryRe = wholeValueRegex(category);
     if (categoryRe) query.category = categoryRe;
     return query;
+}
+
+/**
+ * Drops playoff leagues. The season leaderboard and its location picker both
+ * use this so a location only appears when the leaderboard can match it.
+ * @template T
+ * @param {Array<T & {leagueType?: string}>} leagues
+ * @returns {T[]}
+ */
+function excludePlayoffLeagues(leagues) {
+    return leagues.filter((league) => league.leagueType !== "playoffs");
 }
 
 /**
@@ -83,4 +104,5 @@ module.exports = {
     parseSeasonIds,
     buildLeagueQuery,
     collectLeagueLocations,
+    excludePlayoffLeagues,
 };

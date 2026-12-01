@@ -24,7 +24,7 @@ export default function IncompletePassPage({ game, activeTeam, roster, onSave, o
             return;
         }
         if (!validatePlayerNumber(passer, activeRoster).valid) {
-            const proceed = window.confirm(`#${passer} is not on ${teamName}'s roster. This incomplete pass will only count toward team passing totals. Save anyway?`);
+            const proceed = window.confirm(`#${passer} is not on ${teamName}'s roster. This incomplete pass won't be credited to a player. Save anyway?`);
             if (!proceed) return;
         }
         onSave({ passer });
