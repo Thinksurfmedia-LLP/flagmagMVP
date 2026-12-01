@@ -1930,6 +1930,15 @@ function GameCsvImportModal({ onClose, onImportDone }) {
     );
 }
 
+function GamesEmptyState() {
+    return (
+        <div className="admin-empty">
+            <i className="fa-solid fa-football"></i>
+            <p>No games scheduled yet in this league. Add one to get started.</p>
+        </div>
+    );
+}
+
 export default function AdminGamesPage() {
     const { user, activeRole } = useAuth();
     const [orgs, setOrgs] = useState([]);
@@ -2381,10 +2390,7 @@ Delete anyway?`
                                 Loading games...
                             </div>
                         ) : filteredGames.length === 0 ? (
-                            <div className="admin-empty">
-                                <i className="fa-solid fa-football"></i>
-                                <p>No games scheduled yet in this league. Add one to get started.</p>
-                            </div>
+                            <GamesEmptyState />
                         ) : (
                             <>
                             <div className="games-table-wrap" style={{ overflowX: "auto" }}>
