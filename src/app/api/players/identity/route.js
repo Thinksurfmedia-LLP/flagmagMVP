@@ -10,6 +10,7 @@ import {
     duplicateNameMessage,
     sameNamePattern,
 } from "@/lib/playerIdentity";
+import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
 
 // POST /api/players/identity  { firstName, lastName, organization? }
 // Admin only. Creates a normal player record for a person who has no login
@@ -42,12 +43,19 @@ export async function POST(request) {
             return NextResponse.json({ success: false, error: duplicateNameMessage(existing.name) }, { status: 409 });
         }
 
+        // A trashed player with the same {user: null, organization, name} key
+        // still holds the unique index; clear it (or 409 if it has records).
+        await clearSoftDeletedPlayerDuplicate({ user: null, organization: organization.value, name: values.name });
+
         const player = await Player.create(newPersonDocument({ name: values.name, organization: organization.value }));
         return NextResponse.json({
             success: true,
             data: { _id: player._id, name: player.name, organization: player.organization },
         }, { status: 201 });
     } catch (error) {
+        if (error?.status === 409) {
+            return NextResponse.json({ success: false, error: error.message }, { status: 409 });
+        }
         if (error.code === 11000) {
             return NextResponse.json({ success: false, error: duplicateNameMessage() }, { status: 409 });
         }
