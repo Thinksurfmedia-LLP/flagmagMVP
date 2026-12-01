@@ -50,6 +50,22 @@ export async function listTrash({ type, page }) {
     };
 }
 
+// A game comes back only with its teams and league. Returns the refusal
+// message for the first trashed parent, or null when the parents are active.
+async function findTrashedGameParent(doc) {
+    const teamIds = [doc.teamA?.teamId, doc.teamB?.teamId].filter(Boolean);
+    const trashedTeam = teamIds.length
+        ? await Team.findOne({ _id: { $in: teamIds }, ...TRASH_FILTER }).setOptions(SOFT_DELETE_QUERY).select("name").lean()
+        : null;
+    if (trashedTeam) return `Restore the team "${trashedTeam.name || "unnamed"}" first, then this game.`;
+
+    const trashedLeague = doc.league
+        ? await League.findOne({ _id: doc.league, ...TRASH_FILTER }).setOptions(SOFT_DELETE_QUERY).select("name").lean()
+        : null;
+    if (trashedLeague) return `Restore the league "${trashedLeague.name || "unnamed"}" first, then this game.`;
+    return null;
+}
+
 async function findTrashedDoc(type, id) {
     return MODELS[type]
         .findOne({ _id: id, ...TRASH_FILTER })
@@ -62,6 +78,11 @@ async function findTrashedDoc(type, id) {
 export async function restoreTrashedDoc({ type, id }) {
     const doc = await findTrashedDoc(type, id);
     if (!doc) return { ok: false, status: 404, error: "Item is not in the trash" };
+
+    if (type === "game") {
+        const parentConflict = await findTrashedGameParent(doc);
+        if (parentConflict) return { ok: false, status: 409, error: parentConflict };
+    }
 
     const objectId = new mongoose.Types.ObjectId(id);
     const batch = { deletedAt: doc.deletedAt, deletedBy: doc.deletedBy ?? null };

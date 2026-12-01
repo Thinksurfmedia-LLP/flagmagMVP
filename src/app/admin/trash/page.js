@@ -6,10 +6,11 @@ import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/AdminToast";
 import AdminPagination from "@/components/AdminPagination";
 import ConfirmModal from "@/components/ConfirmModal";
-import { TRASH_TYPES } from "@/lib/trashRules";
+import { TRASH_TYPES, pageAfterRestore, restoreConfirmMessage } from "@/lib/trashRules";
 
-// Admin → Trash: deleted players, teams, games and leagues. Restoring an item
-// also restores the games deleted with it in the same action (see lib/trashRules.js).
+// Admin → Trash: deleted players, teams, games and leagues. Restoring a team or
+// league also restores the games deleted with it (see lib/trashRules.js); the
+// confirm text says so only for those types.
 
 const TYPE_KEYS = Object.keys(TRASH_TYPES);
 
@@ -105,9 +106,12 @@ export default function AdminTrashPage() {
             });
             const data = await res.json().catch(() => null);
             if (!data?.success) throw new Error(data?.error || "Could not restore this item");
+            const nextPage = pageAfterRestore(page, items.length);
             showSuccess(`Restored "${target.name}"`);
             setTarget(null);
-            reload();
+            // Changing the page reloads the list through useTrashList.
+            if (nextPage !== page) setPage(nextPage);
+            else reload();
         } catch (err) {
             showError(err.message);
         } finally {
@@ -177,7 +181,7 @@ export default function AdminTrashPage() {
             <ConfirmModal
                 open={Boolean(target)}
                 title="Restore item"
-                message={target ? `Restore "${target.name}"? Games deleted with it will be restored too.` : ""}
+                message={target ? restoreConfirmMessage(type, target.name) : ""}
                 confirmLabel="Restore"
                 danger={false}
                 confirming={restoring}

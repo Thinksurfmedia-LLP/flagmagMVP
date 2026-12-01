@@ -11,6 +11,7 @@ import { containsRegex } from "@/lib/searchRegex";
 import { withRosterTeams } from "@/lib/playerRosterTeams";
 import { STAND_IN_NAME_RE } from "@/lib/playerMergePlan";
 import { playerIdentifiers } from "@/lib/playerMerge";
+import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
 
 const RECONCILE_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -138,9 +139,10 @@ export async function POST(request) {
 
         await dbConnect();
         const body = await request.json();
+        await clearSoftDeletedPlayerDuplicate({ user: body.user, organization: body.organization, name: body.name });
         const player = await Player.create(body);
         return NextResponse.json({ success: true, data: player }, { status: 201 });
     } catch (error) {
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: error.message }, { status: error.status || 500 });
     }
 }

@@ -5,6 +5,7 @@ import Player from "@/models/Player";
 import User from "@/models/User";
 import { requireAnyPermission } from "@/lib/apiAuth";
 import { validateFreeAgentFields, validatePassword } from "@/lib/freeAgentValidation";
+import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
 
 function parseCsvLine(line) {
     const result = [];
@@ -151,6 +152,7 @@ export async function POST(request) {
                         continue;
                     }
 
+                    await clearSoftDeletedPlayerDuplicate({ user: existingUser._id, organization: organizationId, name });
                     await Player.create({
                         user: existingUser._id,
                         name,

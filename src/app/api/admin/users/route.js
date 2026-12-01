@@ -7,6 +7,7 @@ import Organization from "@/models/Organization";
 import Role from "@/models/Role";
 import { requirePermission } from "@/lib/apiAuth";
 import { logActivity } from "@/lib/activityLogger";
+import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
 
 export async function GET() {
     const auth = await requirePermission("manage_users");
@@ -112,6 +113,7 @@ export async function POST(request) {
             for (const faOrg of faOrgs) {
                 const existingPlayer = await Player.findOne({ user: user._id, organization: faOrg });
                 if (!existingPlayer) {
+                    await clearSoftDeletedPlayerDuplicate({ user: user._id, organization: faOrg, name: user.name });
                     await Player.create({
                         user: user._id,
                         name: user.name,

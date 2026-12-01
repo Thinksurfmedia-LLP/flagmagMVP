@@ -10,6 +10,7 @@ import { reconcileOrgPlayerStatuses } from "@/lib/playerRosterSync";
 import { runAfterResponseThrottled } from "@/lib/backgroundTask";
 import { containsRegex } from "@/lib/searchRegex";
 import { softDeleteFields } from "@/lib/softDelete";
+import { clearSoftDeletedPlayerDuplicate, tryClearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
 import { validateFreeAgentFields, validatePassword } from "@/lib/freeAgentValidation";
 
 async function getOrgIdForOrganizer(authUser) {
@@ -89,17 +90,20 @@ async function syncFreeAgentUsers(orgId) {
     for (const u of freeAgentUsers) {
         const key = `${u.name}|${u.organization}`;
         const userOrphans = orphanMap.get(key) || [];
+        const playerKeys = { user: u._id, organization: u.organization, name: u.name };
 
         if (existingUserIds.has(String(u._id))) {
             for (const orphanId of userOrphans) {
                 bulkOps.push({ updateOne: { filter: { _id: orphanId, deletedAt: null }, update: { $set: softDeleteFields() } } });
             }
         } else if (userOrphans.length > 0) {
+            if (!(await tryClearSoftDeletedPlayerDuplicate(playerKeys))) continue;
             bulkOps.push({ updateOne: { filter: { _id: userOrphans[0] }, update: { $set: { user: u._id } } } });
             for (let i = 1; i < userOrphans.length; i++) {
                 bulkOps.push({ updateOne: { filter: { _id: userOrphans[i], deletedAt: null }, update: { $set: softDeleteFields() } } });
             }
         } else {
+            if (!(await tryClearSoftDeletedPlayerDuplicate(playerKeys))) continue;
             bulkOps.push({
                 insertOne: { document: { user: u._id, name: u.name, organization: u.organization, status: "free_agent" } }
             });
@@ -206,6 +210,7 @@ export async function GET(request) {
                 const faOrg = String(fa.organization?._id || fa.organization);
                 const userDoc = matchedUsers.find(u => u.name === fa.name && String(u.organization) === faOrg);
                 if (userDoc) {
+                    if (!(await tryClearSoftDeletedPlayerDuplicate({ user: userDoc._id, organization: faOrg, name: fa.name }))) continue;
                     fa.user = userDoc;
                     bulkUserOps.push({ updateOne: { filter: { _id: fa._id }, update: { $set: { user: userDoc._id } } } });
                 }
@@ -380,6 +385,7 @@ export async function POST(request) {
             }
         }
 
+        await clearSoftDeletedPlayerDuplicate({ user: userId, organization: organizationId, name: playerName });
         const player = await Player.create({
             user: userId,
             name: playerName,
@@ -396,6 +402,9 @@ export async function POST(request) {
 
         return NextResponse.json({ success: true, data: populated }, { status: 201 });
     } catch (error) {
+        if (error.status === 409) {
+            return NextResponse.json({ success: false, error: error.message }, { status: 409 });
+        }
         if (error.code === 11000) {
             return NextResponse.json(
                 { success: false, error: "This user is already registered for this organization" },

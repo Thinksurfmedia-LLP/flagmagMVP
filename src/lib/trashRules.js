@@ -63,6 +63,30 @@ function cascadeRulesFor(type) {
     return CASCADE_RULES[type] || [];
 }
 
+// Extra restore conditions the confirm dialog must state. A game is only
+// restorable while its team(s) and league are active (enforced in trashService).
+const RESTORE_PREREQUISITES = {
+    game: "A game can only be restored while its teams and league are active.",
+};
+
+// Confirm dialog text for restoring `name` of `type`. Only types with cascade
+// children mention restored children, and only the ones they actually have.
+function restoreConfirmMessage(type, name) {
+    const parts = [`Restore "${name}"?`];
+    const childLabels = [...new Set(cascadeRulesFor(type).map((rule) => TRASH_TYPES[rule.type].label))];
+    if (childLabels.length > 0) {
+        parts.push(`${childLabels.join(" and ")} deleted with it will be restored too.`);
+    }
+    if (RESTORE_PREREQUISITES[type]) parts.push(RESTORE_PREREQUISITES[type]);
+    return parts.join(" ");
+}
+
+// Page to show after a restore removed the last row of the current page:
+// step back one page when there is one, so the list never opens on an empty page.
+function pageAfterRestore(page, itemsOnPage) {
+    return itemsOnPage <= 1 && page > 1 ? page - 1 : page;
+}
+
 // Human-readable name for a trash row. `doc` is a lean document.
 function trashDisplayName(type, doc = {}) {
     if (type === "game") {
@@ -79,5 +103,7 @@ module.exports = {
     parseTrashQuery,
     parseRestoreRequest,
     cascadeRulesFor,
+    restoreConfirmMessage,
+    pageAfterRestore,
     trashDisplayName,
 };
