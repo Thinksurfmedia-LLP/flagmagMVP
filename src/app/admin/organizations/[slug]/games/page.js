@@ -10,6 +10,7 @@ import LiveScoreboard from "@/components/LiveScoreboard";
 import { MAX_TIMEOUTS_PER_HALF, TimeoutControls, TimeoutPausedBanner } from "@/components/LiveTimeouts";
 import LiveGameFooter from "@/components/LiveGameFooter";
 import ConfirmModal from "@/components/ConfirmModal";
+import { formatFlagPull, flagPullLabel } from "@/lib/playFormat";
 
 const STAT_FIELDS = ["rate", "atts", "comp", "tds", "pct", "xp2", "yards", "ten", "twenty", "forty", "ints", "intOpen", "intXp"];
 const STAT_LABELS = { rate: "Rate", atts: "Atts", comp: "Comp", tds: "TDs", pct: "%", xp2: "XP2", yards: "Yards", ten: "10+", twenty: "20+", forty: "40+", ints: "INTs", intOpen: "Int Open", intXp: "Int XP" };
@@ -903,7 +904,7 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
         return map[type] || type;
     };
 
-    const playDescription = (play) => {
+    const describePlayStat = (play) => {
         switch (play.type) {
             case "completion": return `${play.yards || 0}yd P:${play.passer || "?"} R:${play.receiver || "?"}`;
             case "incomplete": return `P:${play.passer || "?"}`;
@@ -913,6 +914,12 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
             case "run": return `${play.yards || 0}yd R:${play.rusher || "?"}`;
             default: return play.type;
         }
+    };
+
+    const playDescription = (play) => {
+        const base = describePlayStat(play);
+        const fp = formatFlagPull(play, roster);
+        return fp ? `${base} · ${fp}` : base;
     };
 
     return (
@@ -1060,6 +1067,7 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
                                                 <th style={{ width: 30 }}>#</th>
                                                 <th>Type</th>
                                                 <th>Details</th>
+                                                <th style={{ width: 90, whiteSpace: "nowrap" }}>FP</th>
                                                 <th>Team</th>
                                                 <th>Half</th>
                                                 <th style={{ textAlign: "center" }}>Yds</th>
@@ -1140,6 +1148,7 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
                                                             </span>
                                                         </td>
                                                         <td style={{ fontSize: 12 }}>{playDescription(play)}</td>
+                                                        <td style={{ fontSize: 12, whiteSpace: "nowrap" }}>{flagPullLabel(play, roster) || "—"}</td>
                                                         <td>{play.teamName}</td>
                                                         <td>{play.half}</td>
                                                         <td style={{ textAlign: "center" }}>{play.yards || "—"}</td>

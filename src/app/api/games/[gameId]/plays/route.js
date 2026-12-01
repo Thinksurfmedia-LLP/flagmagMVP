@@ -83,7 +83,12 @@ export async function GET(request, { params }) {
     try {
         await dbConnect();
         const { gameId } = await params;
-        const plays = await Play.find({ game: gameId }).sort({ createdAt: 1 }).lean();
+        // flagPullPlayer is populated (name only) so the admin Game Plays tab can
+        // show who pulled the flag even after jersey numbers are reused.
+        const plays = await Play.find({ game: gameId })
+            .populate("flagPullPlayer", "name")
+            .sort({ createdAt: 1 })
+            .lean();
         return NextResponse.json({ success: true, data: plays });
     } catch (error) {
         return NextResponse.json(
