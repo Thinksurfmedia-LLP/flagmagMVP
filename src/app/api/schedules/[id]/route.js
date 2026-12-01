@@ -209,7 +209,7 @@ export async function PUT(request, { params }) {
             // Delete orphaned games
             const orphanedRefs = [...prevGameRefs].filter(ref => !currentGamesRefs.has(ref));
             if (orphanedRefs.length > 0) {
-                await Game.deleteMany({ _id: { $in: orphanedRefs } });
+                await Game.softDeleteMany({ _id: { $in: orphanedRefs } }, { by: auth.user.id });
             }
         }
 
@@ -306,7 +306,7 @@ export async function DELETE(request, { params }) {
                 await Play.deleteMany({ game: { $in: gameRefs } }, { session });
                 await GameStat.deleteMany({ game: { $in: gameRefs } }, { session });
                 await ImportedStatLine.deleteMany({ game: { $in: gameRefs } }, { session });
-                await Game.deleteMany({ _id: { $in: gameRefs } }, { session });
+                await Game.softDeleteMany({ _id: { $in: gameRefs } }, { by: auth.user.id, session });
             }
             await Schedule.deleteOne({ _id: id }, { session });
         });

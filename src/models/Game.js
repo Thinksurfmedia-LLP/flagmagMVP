@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { softDeletePlugin } from "../lib/softDelete.js";
 
 const GameSchema = new mongoose.Schema(
     {
@@ -167,6 +168,8 @@ GameSchema.post(["findOneAndUpdate", "updateOne", "updateMany"], async function 
     if (doc?.teamA && doc.teamA.score == null) doc.teamA.score = 0;
     if (doc?.teamB && doc.teamB.score == null) doc.teamB.score = 0;
 });
+
+GameSchema.plugin(softDeletePlugin);
 
 function getGameModel() {
     if (mongoose.models.Game) {

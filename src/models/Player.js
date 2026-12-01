@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { softDeletePlugin } from "../lib/softDelete.js";
 
 const PlayerSchema = new mongoose.Schema(
     {
@@ -177,6 +178,8 @@ PlayerSchema.index({ user: 1, organization: 1, name: 1 }, { unique: true, sparse
 PlayerSchema.index({ organization: 1, status: 1, createdAt: -1 });
 // Free Agents (legacyArchive: false) vs Archive Players (true).
 PlayerSchema.index({ organization: 1, status: 1, legacyArchive: 1, name: 1 });
+
+PlayerSchema.plugin(softDeletePlugin);
 
 function getPlayerModel() {
     const existing = mongoose.models.Player;

@@ -280,7 +280,7 @@ export async function DELETE(request, { params }) {
             await Play.deleteMany({ game: game._id }, { session });
             await GameStat.deleteMany({ game: game._id }, { session });
             await ImportedStatLine.deleteMany({ game: game._id }, { session });
-            await Game.deleteOne({ _id: game._id }, { session });
+            await Game.softDeleteMany({ _id: game._id }, { by: auth.user.id, session });
             // Remove the game entry from any schedule that references it
             await Schedule.updateMany(
                 { "weeks.games.gameRef": game._id },

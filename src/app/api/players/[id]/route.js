@@ -291,7 +291,7 @@ export async function DELETE(request, { params }) {
         const { id } = await params;
         // Also clears rosters/retired reservations and syncs the linked
         // user's role — and refuses if the player has recorded history.
-        const result = await deletePlayer(id);
+        const result = await deletePlayer(id, { actorId: auth.user.id });
         if (!result.ok) {
             return NextResponse.json({ success: false, error: result.error }, { status: result.status });
         }

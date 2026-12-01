@@ -9,6 +9,7 @@ import { requireAnyPermission, hasRole } from "@/lib/apiAuth";
 import { reconcileOrgPlayerStatuses } from "@/lib/playerRosterSync";
 import { runAfterResponseThrottled } from "@/lib/backgroundTask";
 import { containsRegex } from "@/lib/searchRegex";
+import { softDeleteFields } from "@/lib/softDelete";
 import { validateFreeAgentFields, validatePassword } from "@/lib/freeAgentValidation";
 
 async function getOrgIdForOrganizer(authUser) {
@@ -91,12 +92,12 @@ async function syncFreeAgentUsers(orgId) {
 
         if (existingUserIds.has(String(u._id))) {
             for (const orphanId of userOrphans) {
-                bulkOps.push({ deleteOne: { filter: { _id: orphanId } } });
+                bulkOps.push({ updateOne: { filter: { _id: orphanId, deletedAt: null }, update: { $set: softDeleteFields() } } });
             }
         } else if (userOrphans.length > 0) {
             bulkOps.push({ updateOne: { filter: { _id: userOrphans[0] }, update: { $set: { user: u._id } } } });
             for (let i = 1; i < userOrphans.length; i++) {
-                bulkOps.push({ deleteOne: { filter: { _id: userOrphans[i] } } });
+                bulkOps.push({ updateOne: { filter: { _id: userOrphans[i], deletedAt: null }, update: { $set: softDeleteFields() } } });
             }
         } else {
             bulkOps.push({
@@ -229,7 +230,7 @@ export async function GET(request) {
                 const writeErrors = e.writeErrors || [];
                 for (const err of writeErrors) {
                     if (err.code === 11000) {
-                        Player.deleteOne({ _id: bulkUserOps[err.index].updateOne.filter._id }).catch(() => {});
+                        Player.softDeleteMany({ _id: bulkUserOps[err.index].updateOne.filter._id }).catch(() => {});
                     }
                 }
             });

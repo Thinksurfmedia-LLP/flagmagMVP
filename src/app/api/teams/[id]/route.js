@@ -398,7 +398,7 @@ export async function DELETE(request, { params }) {
 
         // Sync user roles for all players on the deleted team
         const teamPlayers = await Player.find({ _id: { $in: teamPlayerIds }, user: { $ne: null } }).select("user").lean();
-        await Team.findByIdAndDelete(id);
+        await Team.softDeleteMany({ _id: id }, { by: auth.user.id });
         for (const tp of teamPlayers) {
             await syncUserRole(tp.user);
         }
