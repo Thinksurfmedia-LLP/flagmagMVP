@@ -60,3 +60,48 @@ test("gamesInCategory returns every game when no category is requested", () => {
     const games = [{ _id: "a", leagueCategory: "Adult" }];
     assert.equal(gamesInCategory(games, null), games);
 });
+
+const { categoryPattern, categoryCacheKey } = require("../src/lib/categoryFilter.js");
+
+test("the Mongo pattern and the in-memory matcher agree on every input", () => {
+    const cases = [
+        ["Youth", "Youth"],
+        ["Youth", "youth"],
+        ["  Youth  ", "Youth"],
+        ["Youth", "  Youth "],
+        ["\tYouth\n", "Youth"],
+        ["Youth Girls", "Youth"],
+        ["Adult Youth", "Youth"],
+        ["Youth", "Adult"],
+        ["", "Youth"],
+        ["   ", "Youth"],
+        ["U(12)+.*", "U(12)+.*"],
+        ["U12", "U(12)+.*"],
+        ["a.c", "abc"],
+        ["Youth", "Yo.th"],
+        [null, "Youth"],
+        [undefined, "Youth"],
+        [42, "42"],
+    ];
+    for (const [value, category] of cases) {
+        const pattern = categoryPattern(category);
+        const viaRegex = typeof value === "string" && pattern.test(value);
+        assert.equal(matchesCategory(value, category), viaRegex, `${JSON.stringify(value)} vs ${JSON.stringify(category)}`);
+    }
+});
+
+test("categoryPattern is anchored and tolerates surrounding whitespace only", () => {
+    const pattern = categoryPattern("Youth");
+    assert.equal(pattern.source, "^\\s*Youth\\s*$");
+    assert.equal(pattern.test("  youth\t"), true);
+    assert.equal(pattern.test("Youth Girls"), false);
+    assert.equal(categoryPattern("   "), null);
+});
+
+test("categoryCacheKey folds case and surrounding whitespace into one key", () => {
+    assert.equal(categoryCacheKey("  Youth "), categoryCacheKey("YOUTH"));
+    assert.equal(categoryCacheKey("  Youth "), "youth");
+    assert.equal(categoryCacheKey(null), "");
+    assert.equal(categoryCacheKey("   "), "");
+    assert.equal(categoryCacheKey("x".repeat(MAX_CATEGORY_LENGTH + 1)), "");
+});

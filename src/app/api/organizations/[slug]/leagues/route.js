@@ -14,7 +14,7 @@ import { computeLeagueType } from "@/lib/leagueSeasonSync";
 import { createFingerprintCache } from "@/lib/fingerprintCache";
 import { fingerprintOf } from "@/lib/dataFingerprint";
 import { normalizeSeasonParam } from "@/lib/leagueListQuery";
-import { normalizeCategoryParam, leagueCategoryFilter } from "@/lib/categoryFilter";
+import { normalizeCategoryParam, categoryCacheKey, leagueCategoryFilter } from "@/lib/categoryFilter";
 
 // The full list is ~900 leagues (~630KB) once legacy seasons are imported;
 // building it took ~6 sequential Atlas round trips plus the 570KB league
@@ -121,7 +121,7 @@ export async function GET(request, { params }) {
             query.showOnSignup === "true",
             query.leagueSlug || "",
             query.season || "",
-            query.category || "",
+            categoryCacheKey(query.category),
         ]);
         const data = await leagueListCache.get(cacheKey, {
             fingerprint: () => computeLeagueListFingerprint(organization._id),
