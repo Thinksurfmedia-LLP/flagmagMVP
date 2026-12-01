@@ -10,6 +10,7 @@ import "@/models/Season"; // registers the model populate("season") needs
 import ImportedStatLine from "@/models/ImportedStatLine";
 import PlayerMerge from "@/models/PlayerMerge";
 import { inTransaction } from "@/lib/teamJerseyGuard";
+import { teamRowView } from "@/lib/playerTeamRows";
 import { FROZEN_PLAYER_FIELDS } from "@/lib/playerDeletion";
 import { findSharedGames, mergeBlockers } from "@/lib/playerMergePlan";
 import {
@@ -323,11 +324,14 @@ export async function listMergesInto(targetId, limit = 20) {
 
 /**
  * What tells two same-named players apart in a search list: the teams they're
- * on now, and the last team/season they have stats for.
+ * on now, and the last team/season they have stats for. withTeamRows adds
+ * one teamRows entry per team/league/season (plus teamRowsMore: how many
+ * were cut off), for the one-row-per-team lists.
  * @param {Array<{ _id: unknown }>} players
- * @returns {Promise<Map<string, { currentTeams: string[], games: number, lastTeam: string, lastSeason: string }>>}
+ * @param {{ withTeamRows?: boolean }} [options]
+ * @returns {Promise<Map<string, object>>}
  */
-export async function playerIdentifiers(players) {
+export async function playerIdentifiers(players, { withTeamRows = false } = {}) {
     const ids = players.map((p) => String(p._id));
     if (!ids.length) return new Map();
     const [teams, histories] = await Promise.all([
@@ -338,11 +342,17 @@ export async function playerIdentifiers(players) {
     teams.forEach((t) => t.players.forEach((p) => teamNames.get(String(p.player))?.add(t.name)));
     return new Map(ids.map((id) => {
         const history = histories.get(id);
-        return [id, {
+        const identifiers = {
             currentTeams: [...(teamNames.get(id) || [])].sort(),
             games: history?.games || 0,
             lastTeam: history?.latest?.teamName || "",
             lastSeason: history?.latest?.seasonName || "",
+        };
+        if (!withTeamRows) return [id, identifiers];
+        return [id, {
+            ...identifiers,
+            teamRows: (history?.rows || []).map(teamRowView),
+            teamRowsMore: history?.more || 0,
         }];
     }));
 }

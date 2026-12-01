@@ -64,6 +64,7 @@ function usePlayerSearch(organizationId, excludeStandIns) {
                 if (organizationId) params.set("organization", organizationId);
                 if (excludeStandIns) params.set("standIns", "exclude");
                 params.set("details", "1");
+                params.set("teamRows", "1");
                 const res = await fetch(`/api/players?${params}`);
                 const data = await res.json();
                 if (requestId !== latest.current) return;
@@ -79,6 +80,34 @@ function usePlayerSearch(organizationId, excludeStandIns) {
     }, [query, organizationId, excludeStandIns]);
 
     return { query, setQuery, results, hasMore, searching };
+}
+
+// Team rows under a search result, so same-named players on different teams
+// can be told apart (GET /api/players?view=picker&details=1&teamRows=1).
+function TeamRowList({ player }) {
+    const lines = (player.teamRows || []).map((row) => ({ row }));
+    if (player.teamRowsMore > 0) lines.push({ more: player.teamRowsMore });
+    if (!lines.length) return null;
+    return (
+        <table style={{ width: "100%", marginTop: 4, fontSize: 11, color: "#5a5f72", borderCollapse: "collapse" }}>
+            <tbody>
+                {lines.map((line, i) => (
+                    <tr key={i}>
+                        {line.more ? (
+                            <td colSpan={4} style={{ padding: "1px 4px", color: "#8b90a0" }}>…and {line.more} more</td>
+                        ) : (
+                            <>
+                                <td style={{ padding: "1px 4px", fontWeight: 600 }}>{line.row.teamName}</td>
+                                <td style={{ padding: "1px 4px" }}>{line.row.league}</td>
+                                <td style={{ padding: "1px 4px" }}>{line.row.seasonName || "—"}</td>
+                                <td style={{ padding: "1px 4px", textAlign: "right" }}>{line.row.games} game{line.row.games === 1 ? "" : "s"}</td>
+                            </>
+                        )}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
 }
 
 function HistoryList({ history }) {
@@ -142,6 +171,7 @@ function SearchResults({ search, excludeIds, actionLabel, onPick, disabled }) {
                         <span style={{ minWidth: 0, wordBreak: "break-word" }}>
                             <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#1a1d26" }}>{p.name}</span>
                             {identifierLine(p) && <span style={{ display: "block", fontSize: 11, color: "#6b7080" }}>{identifierLine(p)}</span>}
+                            <TeamRowList player={p} />
                         </span>
                         <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => onPick(p)} disabled={disabled} style={{ flexShrink: 0 }}>
                             {actionLabel}

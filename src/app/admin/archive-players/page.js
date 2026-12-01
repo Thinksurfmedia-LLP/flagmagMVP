@@ -24,11 +24,27 @@ const KINDS = [
     { value: "named", label: "Named players" },
 ];
 
-function historyLine(p) {
-    const parts = [];
-    if (p.lastTeam) parts.push(`Last played ${p.lastTeam}${p.lastSeason ? ` (${p.lastSeason})` : ""}`);
-    parts.push(p.games ? `${p.games} game${p.games === 1 ? "" : "s"}` : "No recorded games");
-    return parts.join(" · ");
+// One line per team/league/season the player has games for (API teamRows).
+// The table shows each as its own row under the player's name.
+function teamLines(p) {
+    const lines = (p.teamRows || []).map((row) => ({ row }));
+    if (p.teamRowsMore > 0) lines.push({ more: p.teamRowsMore });
+    return lines;
+}
+
+function TeamSummary({ lines }) {
+    if (!lines.length) return <span>No recorded games</span>;
+    return (
+        <ul style={{ margin: "4px 0 0", paddingLeft: 16 }}>
+            {lines.map((line, i) => (
+                <li key={i}>
+                    {line.more
+                        ? `…and ${line.more} more`
+                        : `${line.row.teamName} — ${line.row.league}${line.row.seasonName ? ` (${line.row.seasonName})` : ""} · ${line.row.games} game${line.row.games === 1 ? "" : "s"}`}
+                </li>
+            ))}
+        </ul>
+    );
 }
 
 function RenameModal({ player, onClose, onSaved }) {
@@ -93,6 +109,58 @@ function RenameModal({ player, onClose, onSaved }) {
     );
 }
 
+// One row per team the player played for (grouped by league and season).
+// The player's name, checkbox, organization and actions span those rows.
+function PlayerTeamRows({ player: p, canEdit, isAdmin, checked, onToggle, actions }) {
+    const lines = teamLines(p);
+    const span = Math.max(1, lines.length);
+    const playerCells = (
+        <>
+            {canEdit && (
+                <td rowSpan={span}>
+                    <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Select ${p.name}`} />
+                </td>
+            )}
+            <td rowSpan={span} style={{ fontWeight: 600 }}>{p.name}</td>
+        </>
+    );
+    const trailingCells = (
+        <>
+            {isAdmin && <td rowSpan={span}>{p.organization?.name || "—"}</td>}
+            {canEdit && <td rowSpan={span}><div style={{ display: "flex", gap: 6 }}>{actions}</div></td>}
+        </>
+    );
+    if (!lines.length) {
+        return (
+            <tr>
+                {playerCells}
+                <td colSpan={4} style={{ color: "#6b7080", fontSize: 13 }}>No recorded games</td>
+                {trailingCells}
+            </tr>
+        );
+    }
+    return (
+        <>
+            {lines.map((line, i) => (
+                <tr key={i}>
+                    {i === 0 && playerCells}
+                    {line.more ? (
+                        <td colSpan={4} style={{ color: "#6b7080", fontSize: 13 }}>…and {line.more} more</td>
+                    ) : (
+                        <>
+                            <td>{line.row.teamName}</td>
+                            <td style={{ color: "#5a5f72", fontSize: 13 }}>{line.row.league}</td>
+                            <td>{line.row.seasonName || "—"}</td>
+                            <td style={{ textAlign: "right" }}>{line.row.games}</td>
+                        </>
+                    )}
+                    {i === 0 && trailingCells}
+                </tr>
+            ))}
+        </>
+    );
+}
+
 export default function ArchivePlayersPage() {
     const { user, activeRole } = useAuth();
     const isAdmin = (activeRole || user?.role) === "admin";
@@ -131,7 +199,7 @@ export default function ArchivePlayersPage() {
         const requestId = ++latestRequest.current;
         setLoading(true);
         try {
-            const params = new URLSearchParams({ page: String(currentPage), limit: String(PAGE_SIZE), kind });
+            const params = new URLSearchParams({ page: String(currentPage), limit: String(PAGE_SIZE), kind, view: "rows" });
             if (debouncedSearch) params.set("search", debouncedSearch);
             const res = await fetch(`/api/players/archive?${params}`);
             const data = await res.json();
@@ -319,25 +387,26 @@ export default function ArchivePlayersPage() {
                                                     <input type="checkbox" checked={pageAllSelected} onChange={togglePage} aria-label="Select every record on this page" />
                                                 </th>
                                             )}
-                                            <th>Name</th>
-                                            <th>History</th>
+                                            <th>Player name</th>
+                                            <th>Team</th>
+                                            <th>League (location)</th>
+                                            <th>Season</th>
+                                            <th style={{ textAlign: "right" }}>Games</th>
                                             {isAdmin && <th>Organization</th>}
                                             {canEdit && <th style={{ width: 200 }}>Actions</th>}
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {players.map((p) => (
-                                            <tr key={p._id}>
-                                                {canEdit && (
-                                                    <td>
-                                                        <input type="checkbox" checked={selected.has(String(p._id))} onChange={() => toggleOne(p)} aria-label={`Select ${p.name}`} />
-                                                    </td>
-                                                )}
-                                                <td style={{ fontWeight: 600 }}>{p.name}</td>
-                                                <td style={{ color: "#6b7080", fontSize: 13 }}>{historyLine(p)}</td>
-                                                {isAdmin && <td>{p.organization?.name || "—"}</td>}
-                                                {canEdit && <td><div style={{ display: "flex", gap: 6 }}>{actions(p)}</div></td>}
-                                            </tr>
+                                            <PlayerTeamRows
+                                                key={p._id}
+                                                player={p}
+                                                canEdit={canEdit}
+                                                isAdmin={isAdmin}
+                                                checked={selected.has(String(p._id))}
+                                                onToggle={() => toggleOne(p)}
+                                                actions={actions(p)}
+                                            />
                                         ))}
                                     </tbody>
                                 </table>
@@ -352,7 +421,7 @@ export default function ArchivePlayersPage() {
                                         {p.name}
                                     </label>
                                     <div className="free-agents-card-item-meta">
-                                        <span>{historyLine(p)}</span>
+                                        <TeamSummary lines={teamLines(p)} />
                                         {isAdmin && p.organization?.name && <span><strong>Org:</strong> {p.organization.name}</span>}
                                     </div>
                                     {canEdit && <div className="free-agents-card-item-actions">{actions(p)}</div>}

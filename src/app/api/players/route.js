@@ -107,10 +107,11 @@ export async function GET(request) {
             const hasMore = rows.length > limit;
             const page = hasMore ? rows.slice(0, limit) : rows;
             // ?details=1 — add current teams and last team/season played, so
-            // two players with the same name can be told apart.
+            // two players with the same name can be told apart. teamRows=1 adds
+            // one row per team/league/season as well.
             let players = page;
             if (searchParams.get("details") === "1") {
-                const identifiers = await playerIdentifiers(page);
+                const identifiers = await playerIdentifiers(page, { withTeamRows: searchParams.get("teamRows") === "1" });
                 players = page.map((p) => ({ ...p, ...identifiers.get(String(p._id)) }));
             }
             return NextResponse.json({ success: true, count: players.length, hasMore, data: players }, { status: 200 });
