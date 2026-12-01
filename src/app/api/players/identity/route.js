@@ -8,6 +8,7 @@ import {
     parseOrganizationId,
     newPersonDocument,
     duplicateNameMessage,
+    sameNamePattern,
 } from "@/lib/playerIdentity";
 
 // POST /api/players/identity  { firstName, lastName, organization? }
@@ -32,6 +33,13 @@ export async function POST(request) {
         }
         if (organization.value && !(await Organization.exists({ _id: organization.value }))) {
             return NextResponse.json({ success: false, error: "Organization not found" }, { status: 400 });
+        }
+
+        // Same name, ignoring case, in the same organization: say who it is
+        // instead of creating a near-duplicate.
+        const existing = await Player.findOne(sameNamePattern(values.name, organization.value)).select("name").lean();
+        if (existing) {
+            return NextResponse.json({ success: false, error: duplicateNameMessage(existing.name) }, { status: 409 });
         }
 
         const player = await Player.create(newPersonDocument({ name: values.name, organization: organization.value }));

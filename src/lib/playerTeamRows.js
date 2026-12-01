@@ -28,4 +28,20 @@ function teamRowView(row) {
     };
 }
 
-module.exports = { leagueLabel, teamRowView };
+/** Team rows shown under a search result before "+N more". */
+const TEAM_ROW_PREVIEW_LIMIT = 5;
+
+/**
+ * The team rows to show under a search result, and how many are left out.
+ * `serverMore` counts rows the API already dropped.
+ * @param {Array<object> | undefined} rows
+ * @param {number | undefined} serverMore
+ * @param {number} [limit]
+ * @returns {{ shown: Array<object>, more: number }}
+ */
+function capTeamRowLines(rows, serverMore, limit = TEAM_ROW_PREVIEW_LIMIT) {
+    const all = rows || [];
+    return { shown: all.slice(0, limit), more: Math.max(0, all.length - limit) + (serverMore || 0) };
+}
+
+module.exports = { leagueLabel, teamRowView, TEAM_ROW_PREVIEW_LIMIT, capTeamRowLines };

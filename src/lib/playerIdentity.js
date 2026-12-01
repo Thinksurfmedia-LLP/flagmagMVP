@@ -15,6 +15,48 @@ function validateNamePart(value, label) {
     return null;
 }
 
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Filter for an existing player with the same name in the same organization,
+ * ignoring case. `organizationId` null matches players with no organization.
+ * @param {string} name  already-normalized name (see validatePlayerName)
+ * @param {string | null} organizationId
+ */
+function sameNamePattern(name, organizationId) {
+    return {
+        organization: organizationId || null,
+        name: { $regex: `^${escapeRegExp(name)}$`, $options: "i" },
+    };
+}
+
+/**
+ * Why an empty new person can't be removed, or null when it can.
+ * @param {{ user: unknown, counts: { statLines?: number, gameStats?: number, plays?: number, registry?: number, awards?: number, rosters?: number, merges?: number } }} input
+ * @returns {string | null}
+ */
+function newPersonBlocker({ user, counts }) {
+    if (user) return "This player has a login, so they can't be removed here";
+    const c = counts || {};
+    if ((c.statLines || 0) + (c.gameStats || 0) + (c.plays || 0) + (c.registry || 0) > 0) {
+        return "This player already has stats or games, so they can't be removed here";
+    }
+    if ((c.awards || 0) > 0) return "This player already has awards, so they can't be removed here";
+    if ((c.rosters || 0) > 0) return "This player is on a team roster or has a retired number, so they can't be removed here";
+    if ((c.merges || 0) > 0) return "This player was used in a merge, so they can't be removed here";
+    return null;
+}
+
+/**
+ * First and last name from a stored name: the first word, then the rest.
+ * @param {unknown} name
+ * @returns {{ firstName: string, lastName: string }}
+ */
+function splitPlayerName(name) {
+    const [firstName = "", ...rest] = cleanPart(name).split(" ");
+    return { firstName, lastName: rest.join(" ") };
+}
+
 /**
  * First and last name, trimmed and joined into the stored Player name.
  * @param {unknown} input  { firstName, lastName }
@@ -56,9 +98,14 @@ function newPersonDocument({ name, organization }) {
     return { name, organization, user: null, status: "free_agent", legacyArchive: false };
 }
 
-/** Message for a 409 when a name collides with an existing record (unique index). */
-function duplicateNameMessage() {
-    return "A player with this name already exists in this organization. Search for them instead, or use a different name.";
+/**
+ * Message for a 409 when a name collides with an existing record. Names the
+ * existing player when we know it.
+ * @param {string} [existingName]
+ */
+function duplicateNameMessage(existingName) {
+    const who = existingName ? `A player named "${existingName}"` : "A player with this name";
+    return `${who} already exists in this organization. Search for them instead, or use a different name.`;
 }
 
 module.exports = {
@@ -67,4 +114,7 @@ module.exports = {
     parseOrganizationId,
     newPersonDocument,
     duplicateNameMessage,
+    sameNamePattern,
+    newPersonBlocker,
+    splitPlayerName,
 };

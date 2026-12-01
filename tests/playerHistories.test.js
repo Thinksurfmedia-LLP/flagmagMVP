@@ -111,3 +111,25 @@ test("summarizeHistory caps rows and reports how many were left out", () => {
 test("summarizeHistory of no rows is empty", () => {
     assert.deepEqual(summarizeHistory([], 60), { games: 0, rows: [], more: 0, latest: null });
 });
+
+test("Unattributed rows sort after every attributed row, even in a later season", () => {
+    const later = { leagueName: "Thursday", location: "Chino", seasonName: "Winter 2025" };
+    const lg = new Map([[id(10), fall], [id(12), later]]);
+    const appearances = [
+        playAppearance({ player: id(5), game: id(501), field: "passerPlayer", activeTeam: "A", teamName: "" }, { league: id(12), teamA: { name: "" }, teamB: { name: "" } }),
+        gameStatAppearance({ player: id(5), game: id(502), teamName: "Darkside" }, game(10, "Darkside", "Inferno")),
+    ];
+    const rows = buildPlayerRows(appearances, lg).get(id(5));
+    const summary = summarizeHistory(rows, 60);
+    assert.equal(summary.rows[summary.rows.length - 1].teamName, UNATTRIBUTED_TEAM);
+    assert.equal(summary.latest.teamName, "Darkside");
+});
+
+test("latest is null when a player has only Unattributed games", () => {
+    const appearances = [
+        playAppearance({ player: id(6), game: id(601), field: "passerPlayer", activeTeam: "A", teamName: "" }, { league: id(10), teamA: { name: "" }, teamB: { name: "" } }),
+    ];
+    const summary = summarizeHistory(buildPlayerRows(appearances, leagues).get(id(6)), 60);
+    assert.equal(summary.games, 1);
+    assert.equal(summary.latest, null);
+});

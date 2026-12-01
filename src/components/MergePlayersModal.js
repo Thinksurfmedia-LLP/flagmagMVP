@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/AdminToast";
 import { isStandInName } from "@/lib/playerMergePlan";
+import { splitPlayerName } from "@/lib/playerIdentity";
+import { capTeamRowLines } from "@/lib/playerTeamRows";
 
 // "Merge player records" — for the stand-in records the old-site import
 // created when only a jersey number was known ("We Da Best #56 (Winter 2011)").
@@ -28,16 +30,19 @@ function identifierLine(p) {
 
 const orgIdOf = (player) => String(player?.organization?._id || player?.organization || "");
 
-async function postJson(url, body) {
+// Sends JSON and returns the parsed reply with the HTTP status added.
+async function sendJson(method, url, body) {
     const res = await fetch(url, {
-        method: "POST",
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body || {}),
     });
     const data = await res.json().catch(() => null);
     if (!data) throw new Error(res.status >= 500 ? "The server had a problem — please try again" : "Unexpected response");
-    return data;
+    return { ...data, status: res.status };
 }
+
+const postJson = (url, body) => sendJson("POST", url, body);
 
 // excludeStandIns: when picking the REAL player, leave out the jersey-only
 // records — otherwise "mike" fills the list with "Dirty Mike And The Boys #0
@@ -85,8 +90,10 @@ function usePlayerSearch(organizationId, excludeStandIns) {
 // Team rows under a search result, so same-named players on different teams
 // can be told apart (GET /api/players?view=picker&details=1&teamRows=1).
 function TeamRowList({ player }) {
-    const lines = (player.teamRows || []).map((row) => ({ row }));
-    if (player.teamRowsMore > 0) lines.push({ more: player.teamRowsMore });
+    // Keep the dropdown light: five rows, the rest as one "+N more" line.
+    const { shown, more } = capTeamRowLines(player.teamRows, player.teamRowsMore);
+    const lines = shown.map((row) => ({ row }));
+    if (more > 0) lines.push({ more });
     if (!lines.length) return null;
     return (
         <table style={{ width: "100%", marginTop: 4, fontSize: 11, color: "#5a5f72", borderCollapse: "collapse" }}>
@@ -107,6 +114,66 @@ function TeamRowList({ player }) {
                 ))}
             </tbody>
         </table>
+    );
+}
+
+// Fix the kept player's name (PATCH /api/players/:id/identity). Only the
+// Player record changes; a linked login keeps its own name and email.
+function RenamePlayerForm({ player, onRenamed, disabled }) {
+    const [open, setOpen] = useState(false);
+    const [first, setFirst] = useState("");
+    const [last, setLast] = useState("");
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    const openForm = () => {
+        const parts = splitPlayerName(player.name);
+        setFirst(parts.firstName);
+        setLast(parts.lastName);
+        setError("");
+        setOpen(true);
+    };
+
+    const submit = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setError("");
+        try {
+            const data = await sendJson("PATCH", `/api/players/${player._id}/identity`, { firstName: first, lastName: last });
+            if (!data.success) throw new Error(data.error || "Couldn't rename the player");
+            onRenamed(data.data.name);
+            setOpen(false);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    if (!open) {
+        return (
+            <div style={{ marginBottom: 12 }}>
+                <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={openForm} disabled={disabled}>
+                    <i className="fa-solid fa-pen"></i> Rename
+                </button>
+            </div>
+        );
+    }
+
+    return (
+        <form onSubmit={submit} style={{ border: "1px dashed #d5d8e0", borderRadius: 8, padding: 10, marginBottom: 12 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input className="admin-form-input" placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} maxLength={50} aria-label="First name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+                <input className="admin-form-input" placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} maxLength={50} aria-label="Last name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+            </div>
+            {error && <div style={{ fontSize: 12, color: "#c0392b", marginTop: 6 }}>{error}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+                <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={() => setOpen(false)} disabled={saving}>Cancel</button>
+                <button type="submit" className="admin-btn admin-btn-primary admin-btn-sm" disabled={disabled || saving}>
+                    {saving ? "Saving..." : "Save name"}
+                </button>
+            </div>
+        </form>
     );
 }
 
@@ -279,6 +346,8 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
     const [done, setDone] = useState(null); // { mergeId, merged, targetName }
     const [mergesVersion, setMergesVersion] = useState(0);
     const [createOpen, setCreateOpen] = useState(false);
+    // The person made in this dialog that isn't merged yet (see discardNewPerson).
+    const [newPerson, setNewPerson] = useState(null);
     const search = usePlayerSearch(orgIdOf(player), !target);
 
     const excludeIds = new Set([target?._id, ...sources.map((s) => s._id)].filter(Boolean).map(String));
@@ -296,6 +365,39 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
     const removeSource = (id) => {
         setSources((prev) => prev.filter((s) => String(s._id) !== String(id)));
         setReview(null);
+    };
+
+    // A person made here and never merged is removed again when the dialog
+    // closes or they're taken off as the kept player. The server refuses (409)
+    // once anything points at them, e.g. after a merge, and that is expected.
+    const discardNewPerson = async () => {
+        const created = newPerson;
+        if (!created) return;
+        setNewPerson(null);
+        try {
+            const data = await sendJson("DELETE", `/api/players/${created._id}/identity`);
+            if (!data.success && data.status !== 409) {
+                showError(`Couldn't remove the empty record for ${created.name}: ${data.error}`);
+            }
+        } catch (error) {
+            showError(`Couldn't remove the empty record for ${created.name}: ${error.message}`);
+        }
+    };
+
+    const closeModal = async () => {
+        if (!done) await discardNewPerson();
+        onClose();
+    };
+
+    const removeTarget = async () => {
+        setTarget(null);
+        setReview(null);
+        await discardNewPerson();
+    };
+
+    const renameTarget = (name) => {
+        setTarget((current) => (current ? { ...current, name } : current));
+        showSuccess(`Renamed to ${name}`);
     };
 
     const runReview = async () => {
@@ -352,7 +454,7 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
     return (
         <div className="admin-modal-backdrop">
             <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, maxHeight: "90vh", overflowY: "auto" }}>
-                <button className="admin-modal-close" onClick={onClose} aria-label="Close" disabled={busy}>
+                <button className="admin-modal-close" onClick={closeModal} aria-label="Close" disabled={busy}>
                     <i className="fa-solid fa-xmark"></i>
                 </button>
                 <h3 className="admin-modal-title">
@@ -383,13 +485,16 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
                         <div className="admin-form-group">
                             <label className="admin-form-label">1. The real player (kept)</label>
                             {target ? (
-                                <RecordCard
-                                    player={target}
-                                    label="Keep"
-                                    history={historyOf(target._id)}
-                                    onRemove={() => { setTarget(null); setReview(null); }}
-                                    disabled={busy}
-                                />
+                                <>
+                                    <RecordCard
+                                        player={target}
+                                        label="Keep"
+                                        history={historyOf(target._id)}
+                                        onRemove={removeTarget}
+                                        disabled={busy}
+                                    />
+                                    <RenamePlayerForm key={target._id} player={target} onRenamed={renameTarget} disabled={busy} />
+                                </>
                             ) : (
                                 <SearchResults
                                     search={search}
@@ -399,7 +504,7 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
                                     disabled={busy}
                                     createOpen={createOpen}
                                     onToggleCreate={() => setCreateOpen((open) => !open)}
-                                    onCreatePerson={{ organizationId: orgIdOf(player), onCreated: (created) => { setCreateOpen(false); chooseTarget(created); } }}
+                                    onCreatePerson={{ organizationId: orgIdOf(player), onCreated: (created) => { setCreateOpen(false); setNewPerson(created); chooseTarget(created); } }}
                                 />
                             )}
                         </div>
@@ -426,7 +531,7 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
                         )}
 
                         <div style={{ display: "flex", gap: 10, marginTop: 16, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                            <button type="button" className="admin-btn admin-btn-ghost" onClick={onClose} disabled={busy}>Cancel</button>
+                            <button type="button" className="admin-btn admin-btn-ghost" onClick={closeModal} disabled={busy}>Cancel</button>
                             {!currentReview || blocked ? (
                                 <button type="button" className="admin-btn admin-btn-secondary" onClick={runReview} disabled={busy || !target || sources.length === 0}>
                                     {busy ? "Checking..." : "Review"}

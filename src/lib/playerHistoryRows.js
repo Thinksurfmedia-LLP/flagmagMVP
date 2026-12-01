@@ -160,14 +160,17 @@ function buildPlayerRows(appearances, leagueInfoById) {
 }
 
 /**
- * Chronological, then by team and league.
+ * Chronological, then by team and league. Unattributed rows always come last,
+ * so the latest team is never a row we could not place.
  * @template T
  * @param {T[]} rows
  * @returns {T[]}
  */
 function sortHistoryRows(rows) {
+    const isUnattributed = (row) => row.teamName === UNATTRIBUTED_TEAM;
     return [...rows].sort((a, b) =>
-        seasonSortKey(a.seasonName) - seasonSortKey(b.seasonName)
+        Number(isUnattributed(a)) - Number(isUnattributed(b))
+        || seasonSortKey(a.seasonName) - seasonSortKey(b.seasonName)
         || a.teamName.localeCompare(b.teamName)
         || a.leagueName.localeCompare(b.leagueName));
 }
@@ -183,7 +186,8 @@ function summarizeHistory(rows, limit) {
         games: sorted.reduce((sum, row) => sum + row.gamesCount, 0),
         rows: sorted.slice(0, limit),
         more: Math.max(0, sorted.length - limit),
-        latest: sorted[sorted.length - 1] || null,
+        // The last attributed row; null when every game is unattributed.
+        latest: [...sorted].reverse().find((row) => row.teamName !== UNATTRIBUTED_TEAM) || null,
     };
 }
 
