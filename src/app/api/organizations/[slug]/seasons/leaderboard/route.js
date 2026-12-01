@@ -4,37 +4,47 @@ import Organization from "@/models/Organization";
 import League from "@/models/League";
 import { computeSeasonStats, isNoStatsTeamName } from "@/lib/statsAggregation";
 import { passingDerived } from "@/lib/importedStats";
+import { parseLeagueFilters, parseSeasonIds, buildLeagueQuery, excludePlayoffLeagues } from "@/lib/leagueFilters";
+import { parseStatType } from "@/lib/statType";
 
 /**
- * GET /api/organizations/[slug]/seasons/leaderboard?seasons=id1,id2&statType=passing
+ * GET /api/organizations/[slug]/seasons/leaderboard?seasons=id1,id2&statType=passing&location=...&category=...
  *
- * Aggregates player stats across ALL leagues belonging to the given season IDs.
+ * Aggregates player stats across the leagues belonging to the given season IDs.
+ * Optional location (matches League.location or League.locations) and category
+ * narrow which leagues are included.
  */
 export async function GET(request, { params }) {
     try {
         await dbConnect();
         const { slug } = await params;
         const { searchParams } = new URL(request.url);
-        const seasonsParam = searchParams.get("seasons") || "";
-        const statType = searchParams.get("statType") || "passing";
+        const seasonIds = parseSeasonIds(searchParams.get("seasons"));
+        const parsedStat = parseStatType(searchParams.get("statType"));
+        if (parsedStat.error) return NextResponse.json({ error: parsedStat.error }, { status: 400 });
+        const { statType } = parsedStat;
+
+        const parsed = parseLeagueFilters({
+            location: searchParams.get("location"),
+            category: searchParams.get("category"),
+        });
+        if (parsed.error) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
         const org = await Organization.findOne({ slug }).select("_id").lean();
         if (!org) return NextResponse.json({ players: [] });
 
-        const seasonIds = seasonsParam.split(",").map((s) => s.trim()).filter(Boolean);
         if (seasonIds.length === 0) return NextResponse.json({ players: [] });
 
-        // Find all leagues in these seasons for this org
-        const leagues = await League.find({
-            organization: org._id,
-            season: { $in: seasonIds },
-        }).select("_id leagueType name").lean();
+        // Find all leagues in these seasons for this org, narrowed by filters
+        const leagues = await League.find(
+            buildLeagueQuery({ organizationId: org._id, seasonIds, ...parsed.filters })
+        ).select("_id leagueType name").lean();
 
         if (leagues.length === 0) return NextResponse.json({ players: [] });
 
         // Season leaderboard is regular-season only — playoffs (including
         // combined brackets like "CASH COUNTIES XXIII") don't count toward it.
-        const regularSeasonLeagues = leagues.filter((l) => l.leagueType !== "playoffs");
+        const regularSeasonLeagues = excludePlayoffLeagues(leagues);
         if (regularSeasonLeagues.length === 0) return NextResponse.json({ players: [] });
 
         // Aggregate stats across all leagues, keeping separate rows per player-team combination

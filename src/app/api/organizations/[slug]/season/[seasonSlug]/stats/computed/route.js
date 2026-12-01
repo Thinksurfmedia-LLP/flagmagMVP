@@ -5,6 +5,7 @@ import League from "@/models/League";
 import Team from "@/models/Team";
 import { computeSeasonStats } from "@/lib/statsAggregation";
 import { exactRegex } from "@/lib/searchRegex";
+import { parseStatType } from "@/lib/statType";
 
 /**
  * GET /api/organizations/[slug]/season/[seasonSlug]/stats/computed?statType=passing&team=TeamName
@@ -18,7 +19,9 @@ export async function GET(request, { params }) {
         await dbConnect();
         const { slug, seasonSlug } = await params;
         const { searchParams } = new URL(request.url);
-        const statType = searchParams.get("statType") || "passing";
+        const parsedStat = parseStatType(searchParams.get("statType"));
+        if (parsedStat.error) return NextResponse.json({ error: parsedStat.error }, { status: 400 });
+        const { statType } = parsedStat;
         const teamFilter = searchParams.get("team") || "";
 
         const org = await Organization.findOne({ slug }).select("_id").lean();

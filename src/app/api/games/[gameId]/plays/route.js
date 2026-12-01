@@ -7,6 +7,21 @@ import League from "@/models/League";
 import Team from "@/models/Team";
 import { requireAdminOrStatistician } from "@/lib/apiAuth";
 import { resolvePlayPlayerIds, findInactiveJerseyConflict } from "@/lib/statsAggregation";
+import { buildUnattributedPassWarning, isUnattributablePassType } from "@/lib/unattributedPasses";
+
+// A completion/incompletion whose passer jersey didn't resolve to a roster
+// player is still saved (it counts toward team passing totals) but flagged
+// back to the client. Only meaningful when the roster lookup actually ran.
+function unresolvedPasserWarnings(play, resolvedIds) {
+    if (!isUnattributablePassType(play.type) || !("passerPlayer" in resolvedIds)) return [];
+    if (resolvedIds.passerPlayer) return [];
+    return [buildUnattributedPassWarning({
+        playType: play.type,
+        side: play.activeTeam,
+        teamName: play.teamName,
+        passerJersey: play.passer,
+    })];
+}
 
 // Builds the bare jersey-number → playerId map resolvePlayPlayerIds needs,
 // straight from a Team doc's own (unpopulated) `players` array — no extra
@@ -123,6 +138,7 @@ export async function POST(request, { params }) {
         // fields). Stays all-null (same as a play recorded before this
         // existed) if the league/org/roster lookups below don't pan out.
         let resolvedIds = {};
+        let warnings = [];
         if (gameForRosterCheck?.league) {
             const league = await League.findById(gameForRosterCheck.league).select("organization").lean();
             if (league?.organization) {
@@ -164,6 +180,10 @@ export async function POST(request, { params }) {
                 }
 
                 resolvedIds = resolvePlayPlayerIds(playFields, rosterMap);
+                warnings = unresolvedPasserWarnings(
+                    { ...playFields, passer: body.passer || "", teamName: body.teamName },
+                    resolvedIds,
+                );
             }
         }
 
@@ -224,7 +244,7 @@ export async function POST(request, { params }) {
             await session.endSession();
         }
 
-        return NextResponse.json({ success: true, data: play }, { status: 201 });
+        return NextResponse.json({ success: true, data: play, warnings }, { status: 201 });
     } catch (error) {
         return NextResponse.json(
             { success: false, error: error.message },
