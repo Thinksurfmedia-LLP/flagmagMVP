@@ -6,6 +6,7 @@ const {
     flagPullLabel,
     formatFlagPull,
     flagPullSortValue,
+    compareFlagPull,
 } = require("../src/lib/playFormat");
 
 const roster = {
@@ -116,4 +117,16 @@ test("flagPullLabel keeps the jersey when a populated frozen player is null", ()
 test("formatFlagPull uses the frozen puller name in the description", () => {
     const play = { type: "run", activeTeam: "A", flagPull: "12", flagPullPlayer: { _id: "b1", name: "Cal Beta" } };
     assert.equal(formatFlagPull(play, roster), "FP: #12 Cal Beta");
+});
+
+test("compareFlagPull keeps blank flag pulls last in both directions", () => {
+    const plays = [{ flagPull: "" }, { flagPull: "10" }, { flagPull: "9" }];
+    const asc = [...plays].sort((a, b) => compareFlagPull(a, b, "asc"));
+    const desc = [...plays].sort((a, b) => compareFlagPull(a, b, "desc"));
+    assert.deepEqual(asc.map((p) => p.flagPull), ["9", "10", ""]);
+    assert.deepEqual(desc.map((p) => p.flagPull), ["10", "9", ""]);
+});
+
+test("compareFlagPull treats two blanks as equal", () => {
+    assert.equal(compareFlagPull({ flagPull: "" }, { flagPull: null }, "desc"), 0);
 });

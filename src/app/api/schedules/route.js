@@ -8,6 +8,15 @@ import { logActivity } from "@/lib/activityLogger";
 import Game from "@/models/Game";
 import Team from "@/models/Team";
 import { containsRegex } from "@/lib/searchRegex";
+import { parseOrganizationParam } from "@/lib/organizationParam";
+
+// Turns a parsed `organization` param into an ObjectId, looking up slugs.
+// Returns null when a slug matches no organization.
+async function resolveOrganizationId(orgRef) {
+    if (orgRef.kind === "id") return orgRef.id;
+    const organization = await Organization.findOne({ slug: orgRef.slug }).select("_id").lean();
+    return organization ? String(organization._id) : null;
+}
 
 // GET all schedules
 export async function GET(request) {
@@ -20,13 +29,23 @@ export async function GET(request) {
         await dbConnect();
 
         const { searchParams } = new URL(request.url);
-        const orgId = searchParams.get("organization");
+        const orgParam = searchParams.get("organization");
         const search = searchParams.get("search");
+
+        const orgRef = orgParam ? parseOrganizationParam(orgParam) : null;
+        if (orgRef?.kind === "invalid") {
+            return NextResponse.json({ success: false, error: "Invalid organization" }, { status: 400 });
+        }
 
         const filter = {};
 
         if (auth.user.role === "admin") {
-            if (orgId) filter.organization = orgId;
+            if (orgRef) {
+                const orgId = await resolveOrganizationId(orgRef);
+                // Unknown slug: nothing belongs to it, so return an empty list.
+                if (!orgId) return NextResponse.json({ success: true, data: [] });
+                filter.organization = orgId;
+            }
         } else {
             const currentUser = await User.findById(auth.user.id).select("organization roleOrganizations").lean();
             const directOrg = currentUser?.organization ? String(currentUser.organization) : null;

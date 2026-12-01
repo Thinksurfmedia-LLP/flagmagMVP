@@ -98,10 +98,24 @@ function flagPullSortValue(play) {
     return Number.isFinite(n) ? n : NO_SORT_VALUE;
 }
 
+/**
+ * Comparator for the FP column. Blank (or non-numeric) flag pulls always sort
+ * last, whichever direction is chosen; numbered jerseys sort by value.
+ */
+function compareFlagPull(a, b, direction) {
+    const aVal = flagPullSortValue(a);
+    const bVal = flagPullSortValue(b);
+    const aBlank = aVal === NO_SORT_VALUE;
+    const bBlank = bVal === NO_SORT_VALUE;
+    if (aBlank || bBlank) return aBlank === bBlank ? 0 : aBlank ? 1 : -1;
+    return direction === "desc" ? bVal - aVal : aVal - bVal;
+}
+
 module.exports = {
     flagPullSide,
     findRosterPlayerByJersey,
     flagPullLabel,
     formatFlagPull,
     flagPullSortValue,
+    compareFlagPull,
 };

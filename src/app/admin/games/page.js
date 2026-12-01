@@ -13,7 +13,7 @@ import ConfirmModal from "@/components/ConfirmModal";
 import { isNoStatsTeamName } from "@/lib/noStatsTeams";
 import LeagueTeamsNotice from "@/components/LeagueTeamsNotice";
 import { useLeagueTeams } from "@/lib/useLeagueTeams";
-import { formatFlagPull, flagPullLabel, flagPullSortValue } from "@/lib/playFormat";
+import { formatFlagPull, flagPullLabel, compareFlagPull } from "@/lib/playFormat";
 
 const GAMES_PER_PAGE = 20;
 // Minimum players required on each team's roster before a game can be
@@ -1116,8 +1116,7 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
                 aVal = Number(a.yards) || 0;
                 bVal = Number(b.yards) || 0;
             } else if (sortColumn === "flagPull") {
-                aVal = flagPullSortValue(a);
-                bVal = flagPullSortValue(b);
+                return compareFlagPull(a, b, sortDirection);
             } else if (sortColumn === "points") {
                 const pointMap = { "None": 0, "Touch Down": 6, "1 Pt.": 1, "2 Pt.": 2 };
                 aVal = pointMap[a.points] ?? 0;
