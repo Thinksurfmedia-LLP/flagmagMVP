@@ -14,6 +14,7 @@ import { computeLeagueType } from "@/lib/leagueSeasonSync";
 import { createFingerprintCache } from "@/lib/fingerprintCache";
 import { fingerprintOf } from "@/lib/dataFingerprint";
 import { normalizeSeasonParam } from "@/lib/leagueListQuery";
+import { normalizeCategoryParam, leagueCategoryFilter } from "@/lib/categoryFilter";
 
 // The full list is ~900 leagues (~630KB) once legacy seasons are imported;
 // building it took ~6 sequential Atlas round trips plus the 570KB league
@@ -43,8 +44,8 @@ async function computeLeagueListFingerprint(orgId) {
 }
 
 /** The route's `data` array for one org + query (see GET). */
-async function buildLeagueList(orgId, { type, showOnSignup, leagueSlug, season }) {
-    const filter = { organization: orgId };
+async function buildLeagueList(orgId, { type, showOnSignup, leagueSlug, season, category }) {
+    const filter = { organization: orgId, ...leagueCategoryFilter(category) };
     if (type) filter.type = type;
     // Opt-in filter for public signup surfaces — everything else that
     // calls this route (admin games/teams/seasons/stats pickers) still
@@ -102,6 +103,7 @@ export async function GET(request, { params }) {
             showOnSignup: searchParams.get("showOnSignup"),
             leagueSlug: searchParams.get("slug"),
             season: normalizeSeasonParam(searchParams.get("season")),
+            category: normalizeCategoryParam(searchParams.get("category")),
         };
 
         const organization = await Organization.findOne({ slug }).select("_id").lean();
@@ -119,6 +121,7 @@ export async function GET(request, { params }) {
             query.showOnSignup === "true",
             query.leagueSlug || "",
             query.season || "",
+            query.category || "",
         ]);
         const data = await leagueListCache.get(cacheKey, {
             fingerprint: () => computeLeagueListFingerprint(organization._id),

@@ -11,6 +11,7 @@ import { enrichGamesWithTeams } from "@/lib/gameTeams";
 import { createFingerprintCache } from "@/lib/fingerprintCache";
 import { fingerprintOf } from "@/lib/dataFingerprint";
 import { parseGameListQuery, applyGameListQuery, gameListFindOptions } from "@/lib/gameListQuery";
+import { normalizeCategoryParam, leagueCategoryFilter, gamesInCategory } from "@/lib/categoryFilter";
 
 // Every game an org has ever had is ~3.5k documents for XFlagFootball, and
 // pulling them over the Atlas link takes ~25s — so the full, enriched list
@@ -112,7 +113,7 @@ async function buildOrgGames(orgId, onlyLeagueIds = null, find = { filter: {}, s
 
 // League ids for ?season=<id>|default, or null for "no season filter" (no
 // param, or no default season set — callers then get every league).
-async function resolveSeasonLeagueIds(orgId, season) {
+async function resolveSeasonLeagueIds(orgId, season, category) {
     if (!season) return null;
     let seasonId = null;
     if (season === "default") {
@@ -123,15 +124,15 @@ async function resolveSeasonLeagueIds(orgId, season) {
     } else {
         return [];
     }
-    return League.distinct("_id", { organization: orgId, season: seasonId });
+    return League.distinct("_id", { organization: orgId, season: seasonId, ...leagueCategoryFilter(category) });
 }
 
 /**
- * The ?season= slice of the org's games, or null when the season filter
- * doesn't apply (?season=default with no default season set).
+ * The ?season= (and ?category=) slice of the org's games, or null when the
+ * season filter doesn't apply (?season=default with no default season set).
  */
-async function buildSeasonGames(orgId, query) {
-    const seasonLeagueIds = await resolveSeasonLeagueIds(orgId, query.season);
+async function buildSeasonGames(orgId, query, category) {
+    const seasonLeagueIds = await resolveSeasonLeagueIds(orgId, query.season, category);
     if (!seasonLeagueIds) return null;
     if (seasonLeagueIds.length === 0) return [];
     return buildOrgGames(orgId, seasonLeagueIds, gameListFindOptions(query));
@@ -145,11 +146,15 @@ async function buildSeasonGames(orgId, query) {
 //   ?season=<seasonId>|default   only that season's leagues
 //   ?order=desc                  newest first (default: oldest first)
 //   ?limit=N                     at most N games, applied after the above
+//   ?category=<text>             only games whose league category matches
+//                                (case-insensitive, whole value; combines with season)
 export async function GET(request, { params }) {
     try {
         await dbConnect();
         const { slug } = await params;
-        const query = parseGameListQuery(new URL(request.url).searchParams);
+        const { searchParams } = new URL(request.url);
+        const query = parseGameListQuery(searchParams);
+        const category = normalizeCategoryParam(searchParams.get("category"));
 
         const org = await Organization.findOne({ slug }).select("_id").lean();
         if (!org) {
@@ -174,7 +179,7 @@ export async function GET(request, { params }) {
             // and was invalidated by any edit anywhere in the org. A season
             // slice is a few hundred games and always fresh this way.
             // null: ?season=default with no default season → every game, below.
-            const slice = await buildSeasonGames(org._id, query);
+            const slice = await buildSeasonGames(org._id, query, category);
             if (slice) return NextResponse.json({ success: true, count: slice.length, data: slice });
         }
 
@@ -182,7 +187,7 @@ export async function GET(request, { params }) {
             fingerprint: () => computeOrgGamesFingerprint(org._id),
             compute: () => buildOrgGames(org._id),
         });
-        const data = applyGameListQuery(games, query, null);
+        const data = applyGameListQuery(gamesInCategory(games, category), query, null);
         return NextResponse.json({ success: true, count: data.length, data });
     } catch (error) {
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
