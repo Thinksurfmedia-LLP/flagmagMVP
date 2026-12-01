@@ -14,6 +14,7 @@ import {
     RosterConflictError,
 } from "@/lib/teamJerseyGuard";
 import { deletePlayer } from "@/lib/playerDeletion";
+import { isDuplicateKeyError, duplicatePlayerMessage } from "@/lib/duplicateErrors";
 import { wouldRemoveFromAllTeams } from "@/lib/playerTeamsPayload";
 import { refreshPlayerStatsDisplay } from "@/lib/playerStatsRefresh";
 
@@ -276,6 +277,9 @@ export async function PUT(request, { params }) {
     } catch (error) {
         if (error instanceof RosterConflictError) {
             return NextResponse.json({ success: false, code: "ROSTER_CONFLICT", error: error.message }, { status: 409 });
+        }
+        if (isDuplicateKeyError(error)) {
+            return NextResponse.json({ success: false, error: duplicatePlayerMessage(error.keyValue?.name) }, { status: 409 });
         }
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }

@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/apiAuth";
 import { withRosterTeams } from "@/lib/playerRosterTeams";
 import { validateTeamJerseyRequests, pushPlayerAtomic, inTransaction, RosterConflictError } from "@/lib/teamJerseyGuard";
 import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
+import { isDuplicateKeyError, duplicatePlayerMessage } from "@/lib/duplicateErrors";
 
 // GET players for an organization (through user.organization)
 export async function GET(request, { params }) {
@@ -39,6 +40,7 @@ export async function GET(request, { params }) {
 
 // CREATE player for this org
 export async function POST(request, { params }) {
+    let body = null;
     try {
         const auth = await requireAdmin();
         if (!auth.authorized) return auth.response;
@@ -51,7 +53,7 @@ export async function POST(request, { params }) {
             return NextResponse.json({ success: false, error: "Organization not found" }, { status: 404 });
         }
 
-        const body = await request.json();
+        body = await request.json();
 
         // If a userId is provided, ensure it belongs to this org
         if (body.user) {
@@ -107,6 +109,12 @@ export async function POST(request, { params }) {
     } catch (error) {
         if (error instanceof RosterConflictError) {
             return NextResponse.json({ success: false, code: "ROSTER_CONFLICT", error: error.message }, { status: 409 });
+        }
+        if (isDuplicateKeyError(error)) {
+            return NextResponse.json(
+                { success: false, error: duplicatePlayerMessage(error.keyValue?.name ?? body?.name) },
+                { status: 409 }
+            );
         }
         return NextResponse.json({ success: false, error: error.message }, { status: error.status || 500 });
     }

@@ -1722,7 +1722,7 @@ export default function AdminTeamsPage() {
                     <ConfirmModal
                         open={Boolean(deleteTarget)}
                         title="Delete team"
-                        message={deleteTarget ? `Delete team "${deleteTarget.name}"? This cannot be undone.` : ""}
+                        message={deleteTarget ? `Delete team "${deleteTarget.name}"? It can be restored from Trash, along with its games.` : ""}
                         confirmLabel="Delete"
                         confirming={deleting}
                         onConfirm={confirmDeleteTeam}
