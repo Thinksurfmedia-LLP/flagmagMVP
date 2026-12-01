@@ -12,7 +12,7 @@ import PlayerMerge from "@/models/PlayerMerge";
 import { inTransaction } from "@/lib/teamJerseyGuard";
 import { teamRowView } from "@/lib/playerTeamRows";
 import { FROZEN_PLAYER_FIELDS } from "@/lib/playerDeletion";
-import { findSharedGames, mergeBlockers } from "@/lib/playerMergePlan";
+import { findSharedGames, mergeBlockers, undoBlockers } from "@/lib/playerMergePlan";
 import {
     buildPlayerRows,
     describeLeague,
@@ -287,14 +287,13 @@ export async function undoMerge({ mergeId, actorId = null }) {
     const log = await PlayerMerge.findById(mergeId).lean();
     if (!log) return { ok: false, status: 404, error: "Merge not found" };
     if (log.undone) return { ok: false, status: 409, error: "This merge was already undone" };
-    if (!(await Player.exists({ _id: log.target }))) {
-        return { ok: false, status: 409, error: `${log.targetName || "The kept player"} was itself merged or removed later — undo that first` };
-    }
-
     const sourceIds = log.sources.map((s) => s.player._id);
-    if (await Player.exists({ _id: { $in: sourceIds } })) {
-        return { ok: false, status: 409, error: "Some of these records already exist again — nothing was changed" };
-    }
+    const [targetExists, sourcesStillExist] = await Promise.all([
+        Player.exists({ _id: log.target }).then(Boolean),
+        Player.exists({ _id: { $in: sourceIds } }).then(Boolean),
+    ]);
+    const blockers = undoBlockers({ targetExists, targetName: log.targetName, sourcesStillExist });
+    if (blockers.length) return { ok: false, status: 409, error: blockers[0] };
 
     await inTransaction(async (session) => {
         const claimed = await PlayerMerge.updateOne(

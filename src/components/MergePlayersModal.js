@@ -148,7 +148,49 @@ function RecordCard({ player, label, history, onRemove, disabled }) {
     );
 }
 
-function SearchResults({ search, excludeIds, actionLabel, onPick, disabled }) {
+// "Create new person": a player with no login (e.g. someone who has left) to
+// merge the archive records into. Names are pre-filled from a two-word search.
+function CreatePersonForm({ initialQuery, organizationId, onCreated, disabled }) {
+    const [first, setFirst] = useState(() => initialQuery.trim().split(/\s+/)[0] || "");
+    const [last, setLast] = useState(() => initialQuery.trim().split(/\s+/).slice(1).join(" "));
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    const submit = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setError("");
+        try {
+            const data = await postJson("/api/players/identity", { firstName: first, lastName: last, organization: organizationId || null });
+            if (!data.success) throw new Error(data.error || "Couldn't create the player");
+            onCreated(data.data);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <form onSubmit={submit} style={{ border: "1px dashed #d5d8e0", borderRadius: 8, padding: 10, marginTop: 8 }}>
+            <div style={{ fontSize: 12, color: "#5a5f72", marginBottom: 8 }}>
+                A new person with no login. Their merged stats will show under this name.
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input className="admin-form-input" placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} maxLength={50} aria-label="First name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+                <input className="admin-form-input" placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} maxLength={50} aria-label="Last name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+            </div>
+            {error && <div style={{ fontSize: 12, color: "#c0392b", marginTop: 6 }}>{error}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                <button type="submit" className="admin-btn admin-btn-primary admin-btn-sm" disabled={disabled || saving}>
+                    {saving ? "Creating..." : "Create and use this person"}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+function SearchResults({ search, excludeIds, actionLabel, onPick, disabled, onCreatePerson, createOpen, onToggleCreate }) {
     const visible = search.results.filter((p) => !excludeIds.has(String(p._id)));
     return (
         <div>
@@ -180,6 +222,14 @@ function SearchResults({ search, excludeIds, actionLabel, onPick, disabled }) {
                 ))}
                 {search.hasMore && <div style={{ fontSize: 12, color: "#8b90a0", padding: 6 }}>More matches — keep typing to narrow down.</div>}
             </div>
+            {onToggleCreate && (
+                <div style={{ marginTop: 8 }}>
+                    <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={onToggleCreate} disabled={disabled} aria-expanded={createOpen}>
+                        <i className="fa-solid fa-user-plus"></i> Create new person
+                    </button>
+                    {createOpen && <CreatePersonForm initialQuery={search.query} organizationId={onCreatePerson.organizationId} onCreated={onCreatePerson.onCreated} disabled={disabled} />}
+                </div>
+            )}
         </div>
     );
 }
@@ -228,6 +278,7 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState(null); // { mergeId, merged, targetName }
     const [mergesVersion, setMergesVersion] = useState(0);
+    const [createOpen, setCreateOpen] = useState(false);
     const search = usePlayerSearch(orgIdOf(player), !target);
 
     const excludeIds = new Set([target?._id, ...sources.map((s) => s._id)].filter(Boolean).map(String));
@@ -340,7 +391,16 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
                                     disabled={busy}
                                 />
                             ) : (
-                                <SearchResults search={search} excludeIds={excludeIds} actionLabel="This is the player" onPick={chooseTarget} disabled={busy} />
+                                <SearchResults
+                                    search={search}
+                                    excludeIds={excludeIds}
+                                    actionLabel="This is the player"
+                                    onPick={chooseTarget}
+                                    disabled={busy}
+                                    createOpen={createOpen}
+                                    onToggleCreate={() => setCreateOpen((open) => !open)}
+                                    onCreatePerson={{ organizationId: orgIdOf(player), onCreated: (created) => { setCreateOpen(false); chooseTarget(created); } }}
+                                />
                             )}
                         </div>
 

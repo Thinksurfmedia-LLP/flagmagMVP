@@ -89,4 +89,19 @@ function mergeBlockers({ target, sources, missingSourceIds, rosteredSourceIds })
     return blockers;
 }
 
-module.exports = { MAX_MERGE_SOURCES, STAND_IN_NAME_RE, isStandInName, seasonSortKey, parseMergeRequest, findSharedGames, mergeBlockers };
+/**
+ * Reasons an undo must not go ahead (empty array = OK). The kept player must
+ * still exist (it may have been merged or removed since), and the merged-away
+ * records must not have been recreated in the meantime.
+ * @param {{ targetExists: boolean, targetName: string, sourcesStillExist: boolean }} input
+ * @returns {string[]}
+ */
+function undoBlockers({ targetExists, targetName, sourcesStillExist }) {
+    if (!targetExists) {
+        return [`${targetName || "The kept player"} was itself merged or removed later — undo that first`];
+    }
+    if (sourcesStillExist) return ["Some of these records already exist again — nothing was changed"];
+    return [];
+}
+
+module.exports = { MAX_MERGE_SOURCES, STAND_IN_NAME_RE, isStandInName, seasonSortKey, parseMergeRequest, findSharedGames, mergeBlockers, undoBlockers };
