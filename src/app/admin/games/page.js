@@ -13,6 +13,7 @@ import ConfirmModal from "@/components/ConfirmModal";
 import { isNoStatsTeamName } from "@/lib/noStatsTeams";
 import LeagueTeamsNotice from "@/components/LeagueTeamsNotice";
 import { useLeagueTeams } from "@/lib/useLeagueTeams";
+import { formatFlagPull, flagPullLabel, flagPullSortValue } from "@/lib/playFormat";
 
 const GAMES_PER_PAGE = 20;
 // Minimum players required on each team's roster before a game can be
@@ -1062,7 +1063,7 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
         return map[type] || type;
     };
 
-    const playDescription = (play) => {
+    const describePlayStat = (play) => {
         switch (play.type) {
             case "completion": return `${play.yards || 0}yd P:${play.passer || "?"} R:${play.receiver || "?"}`;
             case "incomplete": return `P:${play.passer || "?"}`;
@@ -1073,6 +1074,12 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
             case "timeout": return "—";
             default: return play.type;
         }
+    };
+
+    const playDescription = (play) => {
+        const base = describePlayStat(play);
+        const fp = formatFlagPull(play, roster);
+        return fp ? `${base} · ${fp}` : base;
     };
 
     const handleSortClick = (column) => {
@@ -1108,6 +1115,9 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
             } else if (sortColumn === "yards") {
                 aVal = Number(a.yards) || 0;
                 bVal = Number(b.yards) || 0;
+            } else if (sortColumn === "flagPull") {
+                aVal = flagPullSortValue(a);
+                bVal = flagPullSortValue(b);
             } else if (sortColumn === "points") {
                 const pointMap = { "None": 0, "Touch Down": 6, "1 Pt.": 1, "2 Pt.": 2 };
                 aVal = pointMap[a.points] ?? 0;
@@ -1289,6 +1299,7 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
                                                 <th style={{ width: 45, cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => handleSortClick("index")}>{renderSortHeader("#", "index")}</th>
                                                 <th style={{ width: 95, cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => handleSortClick("type")}>{renderSortHeader("Type", "type")}</th>
                                                 <th style={{ minWidth: 160 }}>Details</th>
+                                                <th style={{ width: 90, cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => handleSortClick("flagPull")}>{renderSortHeader("FP", "flagPull")}</th>
                                                 <th style={{ width: 110, cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => handleSortClick("team")}>{renderSortHeader("Team", "team")}</th>
                                                 <th style={{ width: 60, cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => handleSortClick("half")}>{renderSortHeader("Half", "half")}</th>
                                                 <th style={{ width: 50, textAlign: "center", cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => handleSortClick("yards")}>{renderSortHeader("Yds", "yards")}</th>
@@ -1369,6 +1380,7 @@ function LiveStatsModal({ game, onClose, onGameUpdate }) {
                                                             </span>
                                                         </td>
                                                         <td style={{ fontSize: 12 }}>{playDescription(play)}</td>
+                                                        <td style={{ fontSize: 12, whiteSpace: "nowrap" }}>{flagPullLabel(play, roster) || "—"}</td>
                                                         <td>{play.teamName}</td>
                                                         <td>{play.half}</td>
                                                         <td style={{ textAlign: "center" }}>{play.yards || "—"}</td>
