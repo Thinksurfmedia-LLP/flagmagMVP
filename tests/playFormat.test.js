@@ -79,3 +79,41 @@ test("flagPullSortValue sorts numerically and places blanks last", () => {
     const sorted = [...plays].sort((a, b) => flagPullSortValue(a) - flagPullSortValue(b));
     assert.deepEqual(sorted.map((p) => p.flagPull), ["9", "10", ""]);
 });
+
+test("flagPullLabel names the frozen puller even after the jersey was reused", () => {
+    const play = {
+        type: "run",
+        activeTeam: "A",
+        flagPull: "12",
+        flagPullPlayer: { _id: "b9", name: "Dee Gamma" },
+    };
+    assert.equal(flagPullLabel(play, roster), "#12 Dee Gamma");
+});
+
+test("flagPullLabel resolves a bare frozen player id against both rosters", () => {
+    const play = { type: "completion", activeTeam: "A", flagPull: "12", flagPullPlayer: "a1" };
+    assert.equal(flagPullLabel(play, roster), "#12 Ann Alpha");
+});
+
+test("flagPullLabel prefers the frozen player over a jersey match on the roster", () => {
+    // Jersey 12 on team B is Cal Beta, but the play froze Ann Alpha (team A).
+    const play = { type: "interception", activeTeam: "A", flagPull: "12", flagPullPlayer: "a1" };
+    assert.equal(flagPullLabel(play, roster), "#12 Ann Alpha");
+});
+
+test("flagPullLabel keeps the jersey only when the frozen player cannot be named", () => {
+    // Frozen id is set but matches nobody on the current rosters: do not
+    // fall back to a different player who now wears the same jersey.
+    const play = { type: "completion", activeTeam: "A", flagPull: "12", flagPullPlayer: "zz" };
+    assert.equal(flagPullLabel(play, roster), "#12");
+});
+
+test("flagPullLabel keeps the jersey when a populated frozen player is null", () => {
+    const play = { type: "completion", activeTeam: "A", flagPull: "12", flagPullPlayer: null };
+    assert.equal(flagPullLabel(play, roster), "#12 Cal Beta");
+});
+
+test("formatFlagPull uses the frozen puller name in the description", () => {
+    const play = { type: "run", activeTeam: "A", flagPull: "12", flagPullPlayer: { _id: "b1", name: "Cal Beta" } };
+    assert.equal(formatFlagPull(play, roster), "FP: #12 Cal Beta");
+});

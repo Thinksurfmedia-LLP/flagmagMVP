@@ -42,14 +42,37 @@ function findRosterPlayerByJersey(players, jersey) {
 }
 
 /**
+ * Name of the frozen flag puller (play.flagPullPlayer), or "" when the play has
+ * none or it cannot be resolved. Accepts a populated doc ({ name }) or a bare
+ * id, looked up across both rosters. Jersey numbers get reused, so this frozen
+ * identity wins over a jersey match whenever it is recorded.
+ * @param {{ flagPullPlayer?: string|{ _id?: string, name?: string }|null }} play
+ * @param {{ teamA?: object[], teamB?: object[] }} roster
+ */
+function frozenFlagPullName(play, roster) {
+    const frozen = play?.flagPullPlayer;
+    if (!frozen) return "";
+    if (typeof frozen === "object" && typeof frozen.name === "string") return frozen.name;
+    const id = String(frozen?._id ?? frozen);
+    const match = [...(roster?.teamA || []), ...(roster?.teamB || [])]
+        .find((p) => String(p?.playerId ?? "") === id);
+    return match?.playerName || "";
+}
+
+/**
  * "#<jersey> <name>" for the play's flag puller, or "" when none was recorded.
- * The name is omitted when the jersey does not match an active roster player.
- * @param {{ type: string, activeTeam: string, flagPull?: string }} play
+ * A recorded frozen puller names the play. Otherwise the jersey is matched
+ * against the active roster of the side the play type implies. The name is
+ * omitted when it cannot be resolved.
+ * @param {{ type: string, activeTeam: string, flagPull?: string, flagPullPlayer?: object|string|null }} play
  * @param {{ teamA?: object[], teamB?: object[] }} roster
  */
 function flagPullLabel(play, roster) {
     const jersey = normalizeJersey(play?.flagPull);
     if (!jersey) return "";
+    const frozenName = frozenFlagPullName(play, roster);
+    if (frozenName) return `#${jersey} ${frozenName}`;
+    if (play.flagPullPlayer) return `#${jersey}`;
     const side = flagPullSide(play.type, play.activeTeam);
     const players = side ? roster?.[side === "A" ? "teamA" : "teamB"] : null;
     const name = findRosterPlayerByJersey(players, jersey)?.playerName || "";

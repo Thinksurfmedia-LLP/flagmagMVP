@@ -10,7 +10,7 @@ import LiveScoreboard from "@/components/LiveScoreboard";
 import { MAX_TIMEOUTS_PER_HALF, TimeoutControls, TimeoutPausedBanner } from "@/components/LiveTimeouts";
 import LiveGameFooter from "@/components/LiveGameFooter";
 import ConfirmModal from "@/components/ConfirmModal";
-import { formatFlagPull, flagPullLabel, flagPullSortValue } from "@/lib/playFormat";
+import { formatFlagPull, flagPullLabel } from "@/lib/playFormat";
 
 const STAT_FIELDS = ["rate", "atts", "comp", "tds", "pct", "xp2", "yards", "ten", "twenty", "forty", "ints", "intOpen", "intXp"];
 const STAT_LABELS = { rate: "Rate", atts: "Atts", comp: "Comp", tds: "TDs", pct: "%", xp2: "XP2", yards: "Yards", ten: "10+", twenty: "20+", forty: "40+", ints: "INTs", intOpen: "Int Open", intXp: "Int XP" };
