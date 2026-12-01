@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/AdminToast";
 import { isStandInName } from "@/lib/playerMergePlan";
+import { splitPlayerName } from "@/lib/playerIdentity";
+import { capTeamRowLines } from "@/lib/playerTeamRows";
 
 // "Merge player records" — for the stand-in records the old-site import
 // created when only a jersey number was known ("We Da Best #56 (Winter 2011)").
@@ -28,16 +30,19 @@ function identifierLine(p) {
 
 const orgIdOf = (player) => String(player?.organization?._id || player?.organization || "");
 
-async function postJson(url, body) {
+// Sends JSON and returns the parsed reply with the HTTP status added.
+async function sendJson(method, url, body) {
     const res = await fetch(url, {
-        method: "POST",
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body || {}),
     });
     const data = await res.json().catch(() => null);
     if (!data) throw new Error(res.status >= 500 ? "The server had a problem — please try again" : "Unexpected response");
-    return data;
+    return { ...data, status: res.status };
 }
+
+const postJson = (url, body) => sendJson("POST", url, body);
 
 // excludeStandIns: when picking the REAL player, leave out the jersey-only
 // records — otherwise "mike" fills the list with "Dirty Mike And The Boys #0
@@ -64,6 +69,7 @@ function usePlayerSearch(organizationId, excludeStandIns) {
                 if (organizationId) params.set("organization", organizationId);
                 if (excludeStandIns) params.set("standIns", "exclude");
                 params.set("details", "1");
+                params.set("teamRows", "1");
                 const res = await fetch(`/api/players?${params}`);
                 const data = await res.json();
                 if (requestId !== latest.current) return;
@@ -81,6 +87,96 @@ function usePlayerSearch(organizationId, excludeStandIns) {
     return { query, setQuery, results, hasMore, searching };
 }
 
+// Team rows under a search result, so same-named players on different teams
+// can be told apart (GET /api/players?view=picker&details=1&teamRows=1).
+function TeamRowList({ player }) {
+    // Keep the dropdown light: five rows, the rest as one "+N more" line.
+    const { shown, more } = capTeamRowLines(player.teamRows, player.teamRowsMore);
+    const lines = shown.map((row) => ({ row }));
+    if (more > 0) lines.push({ more });
+    if (!lines.length) return null;
+    return (
+        <table style={{ width: "100%", marginTop: 4, fontSize: 11, color: "#5a5f72", borderCollapse: "collapse" }}>
+            <tbody>
+                {lines.map((line, i) => (
+                    <tr key={i}>
+                        {line.more ? (
+                            <td colSpan={4} style={{ padding: "1px 4px", color: "#8b90a0" }}>…and {line.more} more</td>
+                        ) : (
+                            <>
+                                <td style={{ padding: "1px 4px", fontWeight: 600 }}>{line.row.teamName}</td>
+                                <td style={{ padding: "1px 4px" }}>{line.row.league}</td>
+                                <td style={{ padding: "1px 4px" }}>{line.row.seasonName || "—"}</td>
+                                <td style={{ padding: "1px 4px", textAlign: "right" }}>{line.row.games} game{line.row.games === 1 ? "" : "s"}</td>
+                            </>
+                        )}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
+}
+
+// Fix the kept player's name (PATCH /api/players/:id/identity). Only the
+// Player record changes; a linked login keeps its own name and email.
+function RenamePlayerForm({ player, onRenamed, disabled }) {
+    const [open, setOpen] = useState(false);
+    const [first, setFirst] = useState("");
+    const [last, setLast] = useState("");
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    const openForm = () => {
+        const parts = splitPlayerName(player.name);
+        setFirst(parts.firstName);
+        setLast(parts.lastName);
+        setError("");
+        setOpen(true);
+    };
+
+    const submit = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setError("");
+        try {
+            const data = await sendJson("PATCH", `/api/players/${player._id}/identity`, { firstName: first, lastName: last });
+            if (!data.success) throw new Error(data.error || "Couldn't rename the player");
+            onRenamed(data.data.name);
+            setOpen(false);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    if (!open) {
+        return (
+            <div style={{ marginBottom: 12 }}>
+                <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={openForm} disabled={disabled}>
+                    <i className="fa-solid fa-pen"></i> Rename
+                </button>
+            </div>
+        );
+    }
+
+    return (
+        <form onSubmit={submit} style={{ border: "1px dashed #d5d8e0", borderRadius: 8, padding: 10, marginBottom: 12 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input className="admin-form-input" placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} maxLength={50} aria-label="First name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+                <input className="admin-form-input" placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} maxLength={50} aria-label="Last name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+            </div>
+            {error && <div style={{ fontSize: 12, color: "#c0392b", marginTop: 6 }}>{error}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+                <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={() => setOpen(false)} disabled={saving}>Cancel</button>
+                <button type="submit" className="admin-btn admin-btn-primary admin-btn-sm" disabled={disabled || saving}>
+                    {saving ? "Saving..." : "Save name"}
+                </button>
+            </div>
+        </form>
+    );
+}
+
 function HistoryList({ history }) {
     if (!history) return null;
     if (!history.rows.length && !history.games) {
@@ -90,7 +186,7 @@ function HistoryList({ history }) {
         <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 12, color: "#5a5f72" }}>
             {history.rows.map((row, i) => (
                 <li key={i}>
-                    {row.team || "Unknown team"} — {row.league}{row.season ? ` (${row.season})` : ""} · {row.games} game{row.games === 1 ? "" : "s"}
+                    {row.teamName || "Unknown team"} — {row.leagueName}{row.seasonName ? ` (${row.seasonName})` : ""} · {row.gamesCount} game{row.gamesCount === 1 ? "" : "s"}
                 </li>
             ))}
             {history.more > 0 && <li>…and {history.more} more</li>}
@@ -119,7 +215,49 @@ function RecordCard({ player, label, history, onRemove, disabled }) {
     );
 }
 
-function SearchResults({ search, excludeIds, actionLabel, onPick, disabled }) {
+// "Create new person": a player with no login (e.g. someone who has left) to
+// merge the archive records into. Names are pre-filled from a two-word search.
+function CreatePersonForm({ initialQuery, organizationId, onCreated, disabled }) {
+    const [first, setFirst] = useState(() => initialQuery.trim().split(/\s+/)[0] || "");
+    const [last, setLast] = useState(() => initialQuery.trim().split(/\s+/).slice(1).join(" "));
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    const submit = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setError("");
+        try {
+            const data = await postJson("/api/players/identity", { firstName: first, lastName: last, organization: organizationId || null });
+            if (!data.success) throw new Error(data.error || "Couldn't create the player");
+            onCreated(data.data);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <form onSubmit={submit} style={{ border: "1px dashed #d5d8e0", borderRadius: 8, padding: 10, marginTop: 8 }}>
+            <div style={{ fontSize: 12, color: "#5a5f72", marginBottom: 8 }}>
+                A new person with no login. Their merged stats will show under this name.
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input className="admin-form-input" placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} maxLength={50} aria-label="First name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+                <input className="admin-form-input" placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} maxLength={50} aria-label="Last name" disabled={disabled || saving} required style={{ flex: 1, minWidth: 120 }} />
+            </div>
+            {error && <div style={{ fontSize: 12, color: "#c0392b", marginTop: 6 }}>{error}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                <button type="submit" className="admin-btn admin-btn-primary admin-btn-sm" disabled={disabled || saving}>
+                    {saving ? "Creating..." : "Create and use this person"}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+function SearchResults({ search, excludeIds, actionLabel, onPick, disabled, onCreatePerson, createOpen, onToggleCreate }) {
     const visible = search.results.filter((p) => !excludeIds.has(String(p._id)));
     return (
         <div>
@@ -142,6 +280,7 @@ function SearchResults({ search, excludeIds, actionLabel, onPick, disabled }) {
                         <span style={{ minWidth: 0, wordBreak: "break-word" }}>
                             <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#1a1d26" }}>{p.name}</span>
                             {identifierLine(p) && <span style={{ display: "block", fontSize: 11, color: "#6b7080" }}>{identifierLine(p)}</span>}
+                            <TeamRowList player={p} />
                         </span>
                         <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => onPick(p)} disabled={disabled} style={{ flexShrink: 0 }}>
                             {actionLabel}
@@ -150,6 +289,14 @@ function SearchResults({ search, excludeIds, actionLabel, onPick, disabled }) {
                 ))}
                 {search.hasMore && <div style={{ fontSize: 12, color: "#8b90a0", padding: 6 }}>More matches — keep typing to narrow down.</div>}
             </div>
+            {onToggleCreate && (
+                <div style={{ marginTop: 8 }}>
+                    <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={onToggleCreate} disabled={disabled} aria-expanded={createOpen}>
+                        <i className="fa-solid fa-user-plus"></i> Create new person
+                    </button>
+                    {createOpen && <CreatePersonForm initialQuery={search.query} organizationId={onCreatePerson.organizationId} onCreated={onCreatePerson.onCreated} disabled={disabled} />}
+                </div>
+            )}
         </div>
     );
 }
@@ -198,6 +345,9 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState(null); // { mergeId, merged, targetName }
     const [mergesVersion, setMergesVersion] = useState(0);
+    const [createOpen, setCreateOpen] = useState(false);
+    // The person made in this dialog that isn't merged yet (see discardNewPerson).
+    const [newPerson, setNewPerson] = useState(null);
     const search = usePlayerSearch(orgIdOf(player), !target);
 
     const excludeIds = new Set([target?._id, ...sources.map((s) => s._id)].filter(Boolean).map(String));
@@ -215,6 +365,39 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
     const removeSource = (id) => {
         setSources((prev) => prev.filter((s) => String(s._id) !== String(id)));
         setReview(null);
+    };
+
+    // A person made here and never merged is removed again when the dialog
+    // closes or they're taken off as the kept player. The server refuses (409)
+    // once anything points at them, e.g. after a merge, and that is expected.
+    const discardNewPerson = async () => {
+        const created = newPerson;
+        if (!created) return;
+        setNewPerson(null);
+        try {
+            const data = await sendJson("DELETE", `/api/players/${created._id}/identity`);
+            if (!data.success && data.status !== 409) {
+                showError(`Couldn't remove the empty record for ${created.name}: ${data.error}`);
+            }
+        } catch (error) {
+            showError(`Couldn't remove the empty record for ${created.name}: ${error.message}`);
+        }
+    };
+
+    const closeModal = async () => {
+        if (!done) await discardNewPerson();
+        onClose();
+    };
+
+    const removeTarget = async () => {
+        setTarget(null);
+        setReview(null);
+        await discardNewPerson();
+    };
+
+    const renameTarget = (name) => {
+        setTarget((current) => (current ? { ...current, name } : current));
+        showSuccess(`Renamed to ${name}`);
     };
 
     const runReview = async () => {
@@ -271,7 +454,7 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
     return (
         <div className="admin-modal-backdrop">
             <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, maxHeight: "90vh", overflowY: "auto" }}>
-                <button className="admin-modal-close" onClick={onClose} aria-label="Close" disabled={busy}>
+                <button className="admin-modal-close" onClick={closeModal} aria-label="Close" disabled={busy}>
                     <i className="fa-solid fa-xmark"></i>
                 </button>
                 <h3 className="admin-modal-title">
@@ -302,15 +485,27 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
                         <div className="admin-form-group">
                             <label className="admin-form-label">1. The real player (kept)</label>
                             {target ? (
-                                <RecordCard
-                                    player={target}
-                                    label="Keep"
-                                    history={historyOf(target._id)}
-                                    onRemove={() => { setTarget(null); setReview(null); }}
-                                    disabled={busy}
-                                />
+                                <>
+                                    <RecordCard
+                                        player={target}
+                                        label="Keep"
+                                        history={historyOf(target._id)}
+                                        onRemove={removeTarget}
+                                        disabled={busy}
+                                    />
+                                    <RenamePlayerForm key={target._id} player={target} onRenamed={renameTarget} disabled={busy} />
+                                </>
                             ) : (
-                                <SearchResults search={search} excludeIds={excludeIds} actionLabel="This is the player" onPick={chooseTarget} disabled={busy} />
+                                <SearchResults
+                                    search={search}
+                                    excludeIds={excludeIds}
+                                    actionLabel="This is the player"
+                                    onPick={chooseTarget}
+                                    disabled={busy}
+                                    createOpen={createOpen}
+                                    onToggleCreate={() => setCreateOpen((open) => !open)}
+                                    onCreatePerson={{ organizationId: orgIdOf(player), onCreated: (created) => { setCreateOpen(false); setNewPerson(created); chooseTarget(created); } }}
+                                />
                             )}
                         </div>
 
@@ -336,7 +531,7 @@ export default function MergePlayersModal({ player, onClose, onChanged, startAsS
                         )}
 
                         <div style={{ display: "flex", gap: 10, marginTop: 16, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                            <button type="button" className="admin-btn admin-btn-ghost" onClick={onClose} disabled={busy}>Cancel</button>
+                            <button type="button" className="admin-btn admin-btn-ghost" onClick={closeModal} disabled={busy}>Cancel</button>
                             {!currentReview || blocked ? (
                                 <button type="button" className="admin-btn admin-btn-secondary" onClick={runReview} disabled={busy || !target || sources.length === 0}>
                                     {busy ? "Checking..." : "Review"}

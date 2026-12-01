@@ -20,6 +20,8 @@ function parsePositiveInt(value, fallback) {
 // Players imported from the old XFlag site who aren't on a current roster —
 // kept out of Free Agents (they never signed up). Each row carries its teams
 // and last season played so records can be told apart, merged or renamed.
+// view=rows: each player also gets teamRows — one {teamName, league, seasonName,
+// games} per team/league/season — for the archive list's one-row-per-team table.
 // view=selection: every match (up to one merge's worth) as {_id, name,
 // organization} — backs "Select all matching", e.g. every "Darkside #56".
 export async function GET(request) {
@@ -74,7 +76,7 @@ export async function GET(request) {
                 .limit(limit)
                 .lean(),
         ]);
-        const identifiers = await playerIdentifiers(rows);
+        const identifiers = await playerIdentifiers(rows, { withTeamRows: searchParams.get("view") === "rows" });
         const data = rows.map((p) => ({ ...p, ...identifiers.get(String(p._id)) }));
 
         return NextResponse.json({
