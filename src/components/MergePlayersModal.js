@@ -90,7 +90,7 @@ function HistoryList({ history }) {
         <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 12, color: "#5a5f72" }}>
             {history.rows.map((row, i) => (
                 <li key={i}>
-                    {row.team || "Unknown team"} — {row.league}{row.season ? ` (${row.season})` : ""} · {row.games} game{row.games === 1 ? "" : "s"}
+                    {row.teamName || "Unknown team"} — {row.leagueName}{row.seasonName ? ` (${row.seasonName})` : ""} · {row.gamesCount} game{row.gamesCount === 1 ? "" : "s"}
                 </li>
             ))}
             {history.more > 0 && <li>…and {history.more} more</li>}

@@ -11,7 +11,15 @@ import ImportedStatLine from "@/models/ImportedStatLine";
 import PlayerMerge from "@/models/PlayerMerge";
 import { inTransaction } from "@/lib/teamJerseyGuard";
 import { FROZEN_PLAYER_FIELDS } from "@/lib/playerDeletion";
-import { findSharedGames, mergeBlockers, seasonSortKey } from "@/lib/playerMergePlan";
+import { findSharedGames, mergeBlockers } from "@/lib/playerMergePlan";
+import {
+    buildPlayerRows,
+    describeLeague,
+    gameStatAppearance,
+    lineAppearance,
+    playAppearance,
+    summarizeHistory,
+} from "@/lib/playerHistoryRows";
 
 // Merge duplicate player records into one player.
 //
@@ -31,66 +39,52 @@ const oid = (id) => new mongoose.Types.ObjectId(String(id));
 
 /**
  * Which teams/seasons each player has stats in — how an organizer tells
- * stand-in records apart before merging them.
+ * stand-in records apart before merging them. Each game is credited to the
+ * team the player was on in it (grouping rules live in lib/playerHistoryRows.js).
  * @param {string[]} playerIds
- * @returns {Promise<Map<string, { games: number, rows: Array<{ league: string, season: string, team: string, games: number }> }>>}
+ * @returns {Promise<Map<string, { games: number, rows: object[], more: number, latest: object | null }>>}
  */
 export async function playerHistories(playerIds) {
     const ids = playerIds.map(oid);
-    const [lineGroups, playGames] = await Promise.all([
+    const [lineGroups, statGroups, playGroups] = await Promise.all([
         ImportedStatLine.aggregate([
             { $match: { player: { $in: ids } } },
-            { $group: { _id: { player: "$player", league: "$league", side: "$side" }, games: { $addToSet: "$game" } } },
+            { $group: { _id: { player: "$player", game: "$game", league: "$league", side: "$side" } } },
+        ]),
+        GameStat.aggregate([
+            { $match: { player: { $in: ids } } },
+            { $group: { _id: { player: "$player", game: "$game", teamName: "$teamName" } } },
         ]),
         Promise.all(FROZEN_PLAYER_FIELDS.map((field) =>
             Play.aggregate([
                 { $match: { [field]: { $in: ids } } },
-                { $group: { _id: `$${field}`, games: { $addToSet: "$game" } } },
-            ])
+                { $group: { _id: { player: `$${field}`, game: "$game", activeTeam: "$activeTeam", teamName: "$teamName" } } },
+            ]).then((groups) => groups.map((g) => ({ ...g._id, field })))
         )),
     ]);
+    const lines = lineGroups.map((g) => g._id);
+    const stats = statGroups.map((g) => g._id);
+    const plays = playGroups.flat();
 
-    const sampleGameIds = lineGroups.map((g) => g.games[0]);
-    const leagueIds = [...new Set(lineGroups.map((g) => String(g._id.league)))];
-    const [games, leagues] = await Promise.all([
-        Game.find({ _id: { $in: sampleGameIds } }).select("teamA.name teamB.name").lean(),
-        League.find({ _id: { $in: leagueIds } }).select("name season").populate("season", "name").lean(),
-    ]);
+    const gameIds = [...new Set([...lines, ...stats, ...plays].map((r) => String(r.game)))];
+    const games = await Game.find({ _id: { $in: gameIds } }).select("league teamA.name teamB.name").lean();
     const gameById = new Map(games.map((g) => [String(g._id), g]));
-    const leagueById = new Map(leagues.map((l) => [String(l._id), l]));
 
-    // One row per league + team: a team is side A in some games and side B
-    // in others, which the aggregate above keeps apart.
-    const out = new Map(playerIds.map((id) => [String(id), { gameIds: new Set(), rows: new Map() }]));
-    for (const group of lineGroups) {
-        const entry = out.get(String(group._id.player));
-        if (!entry) continue;
-        group.games.forEach((g) => entry.gameIds.add(String(g)));
-        const league = leagueById.get(String(group._id.league));
-        const game = gameById.get(String(group.games[0]));
-        const team = (group._id.side === "B" ? game?.teamB?.name : game?.teamA?.name) || "";
-        const key = `${group._id.league}|${team}`;
-        const row = entry.rows.get(key) || { league: league?.name || "", season: league?.season?.name || "", team, games: 0 };
-        row.games += group.games.length;
-        entry.rows.set(key, row);
-    }
-    playGames.flat().forEach((group) => {
-        const entry = out.get(String(group._id));
-        if (entry) group.games.forEach((g) => entry.gameIds.add(String(g)));
-    });
+    const leagueIds = [...new Set([...lines, ...games].map((r) => String(r.league)))];
+    const leagues = await League.find({ _id: { $in: leagueIds } })
+        .select("name location locations season").populate("season", "name").lean();
+    const leagueInfoById = new Map(leagues.map((l) => [String(l._id), describeLeague(l)]));
 
-    const result = new Map();
-    for (const [id, entry] of out) {
-        const all = [...entry.rows.values()].sort((a, b) =>
-            seasonSortKey(a.season) - seasonSortKey(b.season) || a.team.localeCompare(b.team) || a.league.localeCompare(b.league));
-        result.set(id, {
-            games: entry.gameIds.size,
-            rows: all.slice(0, HISTORY_ROW_LIMIT),
-            more: Math.max(0, all.length - HISTORY_ROW_LIMIT),
-            latest: all[all.length - 1] || null,
-        });
-    }
-    return result;
+    const appearances = [
+        ...lines.map((r) => lineAppearance(r, gameById.get(String(r.game)))),
+        ...stats.map((r) => gameStatAppearance(r, gameById.get(String(r.game)))),
+        ...plays.map((r) => playAppearance(r, gameById.get(String(r.game)))),
+    ];
+    const rowsByPlayer = buildPlayerRows(appearances, leagueInfoById);
+    return new Map(playerIds.map((id) => [
+        String(id),
+        summarizeHistory(rowsByPlayer.get(String(id)) || [], HISTORY_ROW_LIMIT),
+    ]));
 }
 
 async function gameRowsFor(playerIds) {
@@ -347,8 +341,8 @@ export async function playerIdentifiers(players) {
         return [id, {
             currentTeams: [...(teamNames.get(id) || [])].sort(),
             games: history?.games || 0,
-            lastTeam: history?.latest?.team || "",
-            lastSeason: history?.latest?.season || "",
+            lastTeam: history?.latest?.teamName || "",
+            lastSeason: history?.latest?.seasonName || "",
         }];
     }));
 }
