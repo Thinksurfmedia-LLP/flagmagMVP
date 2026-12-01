@@ -8,6 +8,12 @@ import ImportedStatLine from "@/models/ImportedStatLine";
 import { isNoStatsTeamName } from "@/lib/noStatsTeams";
 import { findGameTeamsWithPlayers } from "@/lib/gameTeams";
 import { computePasserRating, importedLinesToStatRows, passingDerived } from "@/lib/importedStats";
+import {
+    addUnattributedPass,
+    buildUnattributedPassWarning,
+    isUnattributablePassType,
+    mergeUnattributedPasses,
+} from "@/lib/unattributedPasses";
 import { createFingerprintCache } from "@/lib/fingerprintCache";
 import { createTtlMemo } from "@/lib/ttlMemo";
 import { fingerprintOf } from "@/lib/dataFingerprint";
@@ -498,6 +504,22 @@ function aggregateStats(plays, rosterMap, teamNamesByAB, playerInfoById) {
         obj[field] = (obj[field] || 0) + amount;
     }
 
+    // A completion/incompletion whose passer didn't resolve is never dropped:
+    // it goes into the team's unattributed tally and gets a warning instead.
+    let unattributedPassesByTeam = {};
+    const warnings = [];
+    function recordUnattributedPass(play, side) {
+        const teamName = teamNamesByAB[side] || "";
+        unattributedPassesByTeam = addUnattributedPass(unattributedPassesByTeam, teamName, play.type);
+        warnings.push(buildUnattributedPassWarning({
+            playId: play._id ? String(play._id) : null,
+            playType: play.type,
+            side,
+            teamName,
+            passerJersey: play.passer || "",
+        }));
+    }
+
     for (const play of plays) {
         const at = play.activeTeam; // "A" or "B"
         const otherTeam = at === "A" ? "B" : "A";
@@ -518,6 +540,8 @@ function aggregateStats(plays, rosterMap, teamNamesByAB, playerInfoById) {
                     if (isTD) inc(ps, "tds");
                     if (is1pt) inc(ps, "pat1");
                     if (is2pt) inc(ps, "pat2", 2);
+                } else {
+                    recordUnattributedPass(play, at);
                 }
                 // RECEIVER (from activeTeam)
                 const rcvr = resolvePlayerField(play, "receiver", at, rosterMap, playerInfoById);
@@ -545,6 +569,8 @@ function aggregateStats(plays, rosterMap, teamNamesByAB, playerInfoById) {
                 if (passer) {
                     const ps = getOrInit(passing, passer, at);
                     inc(ps, "atts");
+                } else {
+                    recordUnattributedPass(play, at);
                 }
                 break;
             }
@@ -731,6 +757,8 @@ function aggregateStats(plays, rosterMap, teamNamesByAB, playerInfoById) {
         receiving: receivingRows,
         rushing: rushingRows,
         defensive: defensiveRows,
+        unattributedPassesByTeam,
+        warnings,
     };
 }
 
@@ -745,6 +773,20 @@ function excludeNoStatsSide(rows, noStatsSide, teamNamesByAB) {
     if (!noStatsSide) return rows;
     const excludedName = teamNamesByAB[noStatsSide];
     return rows.filter((row) => row.teamName !== excludedName);
+}
+
+// Same rule as excludeNoStatsSide, for the unattributed-pass tallies (keyed by
+// team name) and the warnings (carrying teamName).
+function excludeNoStatsTeamTally(byTeam, noStatsSide, teamNamesByAB) {
+    if (!noStatsSide) return byTeam;
+    const excludedName = teamNamesByAB[noStatsSide];
+    return Object.fromEntries(Object.entries(byTeam).filter(([teamName]) => teamName !== excludedName));
+}
+
+function excludeNoStatsWarnings(warnings, noStatsSide, teamNamesByAB) {
+    if (!noStatsSide) return warnings;
+    const excludedName = teamNamesByAB[noStatsSide];
+    return warnings.filter((warning) => warning.teamName !== excludedName);
 }
 
 // Ad-hoc "<Real Team> STATS" (or bare "NO STATS") teams organizers created
@@ -773,10 +815,8 @@ export async function computeGameStats(gameId) {
     const plays = await Play.find({ game: gameId }).sort({ createdAt: 1 }).lean();
     await backfillPlayerInfo(playerInfoById, plays);
     const importedRowsByGame = await loadImportedRowsByGame([game]);
-    const rawStats = appendImportedRows(
-        aggregateStats(plays, rosterMap, teamNamesByAB, playerInfoById),
-        importedRowsByGame[String(game._id)]
-    );
+    const attributed = aggregateStats(plays, rosterMap, teamNamesByAB, playerInfoById);
+    const rawStats = appendImportedRows(attributed, importedRowsByGame[String(game._id)]);
     const stats = {
         passing: excludeNoStatsSide(rawStats.passing, game.noStatsSide, teamNamesByAB),
         receiving: excludeNoStatsSide(rawStats.receiving, game.noStatsSide, teamNamesByAB),
@@ -788,6 +828,8 @@ export async function computeGameStats(gameId) {
         stats,
         game,
         teamNames: teamNamesByAB,
+        unattributedPassesByTeam: excludeNoStatsTeamTally(attributed.unattributedPassesByTeam, game.noStatsSide, teamNamesByAB),
+        warnings: excludeNoStatsWarnings(attributed.warnings, game.noStatsSide, teamNamesByAB),
     };
 }
 
@@ -814,7 +856,9 @@ export async function computeGameStats(gameId) {
 const STATS_CACHE_COLLECTION = "statscaches";
 // v2: imported (old-site) passing rows carry `legacy` and use the old site's
 // % and QB rating formulas.
-const STATS_CACHE_VERSION = 2;
+// v3: season results carry unattributedPassesByTeam (passes whose passer
+// jersey didn't resolve to a roster player).
+const STATS_CACHE_VERSION = 3;
 const statsCachePersist = {
     async load(key) {
         const doc = await mongoose.connection.db
@@ -928,7 +972,7 @@ async function computeLeagueFingerprint(leagueId, orgId) {
 
 async function computeSeasonStatsUncached(leagueId, orgId) {
     const games = await Game.find(seasonGameFilter(leagueId)).select(GAME_STATS_FIELDS).lean();
-    if (!games.length) return { passing: [], receiving: [], rushing: [], defensive: [] };
+    if (!games.length) return { passing: [], receiving: [], rushing: [], defensive: [], unattributedPassesByTeam: {} };
 
     // Fetch every team roster referenced by this league's games in ONE query,
     // instead of one Team.find().populate() round-trip per game — the same
@@ -1003,6 +1047,7 @@ async function computeSeasonStatsUncached(leagueId, orgId) {
     // touched in any of the other three categories).
     const rushingGamesByPlayer = {};
     const defensiveGamesByPlayer = {};
+    let mergedUnattributedPasses = {};
 
     for (const game of games) {
         const gid = String(game._id);
@@ -1015,6 +1060,10 @@ async function computeSeasonStatsUncached(leagueId, orgId) {
         };
         const teamNamesByAB = { A: game.teamA.name, B: game.teamB.name };
         const gameStats = aggregateStats(gamePlays, rosterMap, teamNamesByAB, playerInfoById);
+        mergedUnattributedPasses = mergeUnattributedPasses(
+            mergedUnattributedPasses,
+            excludeNoStatsTeamTally(gameStats.unattributedPassesByTeam, game.noStatsSide, teamNamesByAB)
+        );
 
         // Helper to merge rows — keyed by playerId|||teamName so each player's
         // stats remain isolated per team (fixes multi-team player aggregation bug).
@@ -1099,6 +1148,7 @@ async function computeSeasonStatsUncached(leagueId, orgId) {
         receiving: receivingRows,
         rushing: rushingRows,
         defensive: defensiveRows,
+        unattributedPassesByTeam: mergedUnattributedPasses,
     };
 }
 
