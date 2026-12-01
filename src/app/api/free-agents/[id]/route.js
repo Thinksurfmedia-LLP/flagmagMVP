@@ -100,7 +100,7 @@ export async function DELETE(request, { params }) {
         // entries (the old `$pull: { players: id }` here used the pre-subdoc
         // roster shape and never matched), syncs the user's role, and refuses
         // if this free agent has recorded plays/awards from past teams.
-        const result = await deletePlayer(id);
+        const result = await deletePlayer(id, { actorId: auth.user.id });
         if (!result.ok) {
             return NextResponse.json({ success: false, error: result.error }, { status: result.status });
         }

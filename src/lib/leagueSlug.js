@@ -16,10 +16,14 @@ import Season from "@/models/Season";
 export async function generateUniqueLeagueSlug({ organizationId, seasonId, name, excludeId }) {
     const base = String(name).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
+    // Trashed leagues still hold their slug in the unique index (see League.js),
+    // so they count as taken here too. Otherwise a new league could collide
+    // with a trashed one and fail with E11000.
     const isTaken = async (slug) => {
         const query = { organization: organizationId, slug };
         if (excludeId) query._id = { $ne: excludeId };
-        return Boolean(await League.exists(query));
+        const found = await League.findOne(query).setOptions({ withDeleted: true }).select("_id").lean();
+        return Boolean(found);
     };
 
     if (!(await isTaken(base))) return base;

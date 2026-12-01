@@ -10,7 +10,7 @@ import { syncUserRole } from "@/lib/userRoleSync";
 export const FROZEN_PLAYER_FIELDS = ["passerPlayer", "receiverPlayer", "rusherPlayer", "defenderPlayer", "flagPullPlayer"];
 
 /**
- * Delete a player profile without leaving anything dangling.
+ * Soft-delete a player profile without leaving anything dangling.
  *
  * The old delete only removed the Player doc: the player stayed in every
  * Team.players[] as "(unknown player)" still holding their jersey number,
@@ -24,7 +24,7 @@ export const FROZEN_PLAYER_FIELDS = ["passerPlayer", "receiverPlayer", "rusherPl
  *
  * @returns {Promise<{ ok: true, player: object } | { ok: false, status: number, error: string }>}
  */
-export async function deletePlayer(playerId) {
+export async function deletePlayer(playerId, { actorId = null } = {}) {
     const player = await Player.findById(playerId).lean();
     if (!player) return { ok: false, status: 404, error: "Player not found" };
 
@@ -60,7 +60,7 @@ export async function deletePlayer(playerId) {
             { $set: { "retiredNumbers.$[r].player": null }, $inc: { __v: 1 } },
             { arrayFilters: [{ "r.player": pid }], session }
         );
-        await Player.deleteOne({ _id: pid }, { session });
+        await Player.softDeleteMany({ _id: pid }, { by: actorId, session });
     });
 
     if (player.user) await syncUserRole(player.user);

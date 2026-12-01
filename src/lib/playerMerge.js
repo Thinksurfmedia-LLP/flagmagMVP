@@ -259,7 +259,7 @@ export async function mergePlayers({ targetId, sourceIds, actorId = null }) {
             if (blockers.length) throw new MergeBlockedError(blockers[0]);
             const refs = await collectRefs(sourceIds, session);
             await repoint(players.map((p) => ({ refs: refs.get(String(p._id)), from: p._id, to: targetId })), session);
-            await Player.deleteMany({ _id: { $in: sourceIds.map(oid) } }, { session });
+            await Player.softDeleteMany({ _id: { $in: sourceIds.map(oid) } }, { by: actorId, session });
             const [log] = await PlayerMerge.create([{
                 organization: preview.target.organization || null,
                 target: preview.target._id,
@@ -302,7 +302,13 @@ export async function undoMerge({ mergeId, actorId = null }) {
             { session }
         );
         if (claimed.modifiedCount !== 1) throw new Error("This merge was already undone");
-        await Player.collection.insertMany(log.sources.map((s) => s.player), { session });
+        // Source docs are soft-deleted by the merge, so restore by replacing (upsert)
+        // each snapshot: this revives soft-deleted rows and still re-inserts any
+        // hard-deleted by an older merge.
+        await Player.collection.bulkWrite(
+            log.sources.map((s) => ({ replaceOne: { filter: { _id: s.player._id }, replacement: s.player, upsert: true } })),
+            { session, ordered: true },
+        );
         await repoint(log.sources.map((s) => ({ refs: s, from: log.target, to: s.player._id })), session);
     });
     return { ok: true, restored: log.sources.length };

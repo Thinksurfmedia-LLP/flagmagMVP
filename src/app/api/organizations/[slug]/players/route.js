@@ -6,6 +6,7 @@ import Player from "@/models/Player";
 import { requireAdmin } from "@/lib/apiAuth";
 import { withRosterTeams } from "@/lib/playerRosterTeams";
 import { validateTeamJerseyRequests, pushPlayerAtomic, inTransaction, RosterConflictError } from "@/lib/teamJerseyGuard";
+import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
 
 // GET players for an organization (through user.organization)
 export async function GET(request, { params }) {
@@ -82,6 +83,10 @@ export async function POST(request, { params }) {
         // check-and-write — if another request takes one of these numbers in
         // the meantime, nothing is saved (no orphaned player, no duplicate).
         const player = await inTransaction(async (session) => {
+            await clearSoftDeletedPlayerDuplicate(
+                { user: playerData.user, organization: playerData.organization, name: playerData.name },
+                { session },
+            );
             const [created] = await Player.create([playerData], { session });
             let firstTeam = null;
             for (const tReq of teams || []) {
@@ -103,6 +108,6 @@ export async function POST(request, { params }) {
         if (error instanceof RosterConflictError) {
             return NextResponse.json({ success: false, code: "ROSTER_CONFLICT", error: error.message }, { status: 409 });
         }
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: error.message }, { status: error.status || 500 });
     }
 }

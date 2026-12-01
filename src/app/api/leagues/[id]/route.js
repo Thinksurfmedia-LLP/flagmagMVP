@@ -264,7 +264,7 @@ export async function DELETE(request, { params }) {
             );
         }
 
-        await League.deleteOne({ _id: id });
+        await League.softDeleteMany({ _id: id }, { by: auth.user.id });
 
         return NextResponse.json({ success: true, message: "League deleted" }, { status: 200 });
     } catch (error) {

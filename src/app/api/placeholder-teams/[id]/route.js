@@ -95,7 +95,7 @@ export async function DELETE(request, { params }) {
             );
         }
 
-        await Team.findByIdAndDelete(id);
+        await Team.softDeleteMany({ _id: id }, { by: auth.user.id });
 
         return NextResponse.json({ success: true, message: "Placeholder deleted" });
     } catch (error) {

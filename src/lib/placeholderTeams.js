@@ -1,4 +1,5 @@
 import Team from "@/models/Team";
+import { buildPlaceholderSeedOps } from "@/lib/placeholderSeedOps";
 
 /**
  * System-level placeholder team names available in every organization.
@@ -46,35 +47,18 @@ export function isPlaceholderTeamName(name) {
  * rename or delete them via /api/placeholder-teams without this silently
  * re-creating whatever they just renamed or removed.
  *
+ * A trashed placeholder counts as seeded too: an organizer who deleted them
+ * must not get them back silently, so the lookup includes soft-deleted teams.
+ * Restore them from Admin → Trash if they are wanted again.
+ *
  * @param {string|ObjectId} organizationId
  */
 export async function ensurePlaceholderTeams(organizationId) {
-    const alreadySeeded = await Team.exists({ organization: organizationId, isPlaceholder: true });
+    const alreadySeeded = await Team.findOne({ organization: organizationId, isPlaceholder: true })
+        .setOptions({ withDeleted: true })
+        .select("_id")
+        .lean();
     if (alreadySeeded) return;
 
-    const ops = PLACEHOLDER_TEAM_NAMES.map((name) => ({
-        updateOne: {
-            filter: { organization: organizationId, name },
-            update: {
-                $set: { isPlaceholder: true },
-                $setOnInsert: {
-                    name,
-                    organization: organizationId,
-                    logo: "",
-                    description: "",
-                    division: "",
-                    coachName: "",
-                    coachPhone: "",
-                    location: {},
-                    season: null,
-                    league: null,
-                    leagues: [],
-                    players: [],
-                },
-            },
-            upsert: true,
-        },
-    }));
-
-    await Team.bulkWrite(ops);
+    await Team.bulkWrite(buildPlaceholderSeedOps(organizationId, PLACEHOLDER_TEAM_NAMES));
 }
