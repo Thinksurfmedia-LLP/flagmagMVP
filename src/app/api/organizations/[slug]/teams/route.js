@@ -3,6 +3,7 @@ import dbConnect from "@/lib/dbConnect";
 import Organization from "@/models/Organization";
 import League from "@/models/League";
 import { requireAdmin } from "@/lib/apiAuth";
+import { canManageOrganization, orgForbidden } from "@/lib/orgAccess";
 
 // GET teams aggregated from all seasons for this org
 export async function GET(request, { params }) {
@@ -17,6 +18,7 @@ export async function GET(request, { params }) {
         if (!org) {
             return NextResponse.json({ success: false, error: "Organization not found" }, { status: 404 });
         }
+        if (!(await canManageOrganization(auth.user, org._id))) return orgForbidden();
 
         const leagues = await League.find({ organization: org._id }).lean();
 
@@ -54,6 +56,7 @@ export async function POST(request, { params }) {
         if (!org) {
             return NextResponse.json({ success: false, error: "Organization not found" }, { status: 404 });
         }
+        if (!(await canManageOrganization(auth.user, org._id))) return orgForbidden();
 
         const { leagueId, divisionName, name, logo } = await request.json();
         if (!leagueId || !name) {

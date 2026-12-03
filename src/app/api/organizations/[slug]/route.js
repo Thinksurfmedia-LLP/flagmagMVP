@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import Organization from "@/models/Organization";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAdmin, requireSiteAdmin, hasRole } from "@/lib/apiAuth";
+import { canManageOrganization, orgForbidden } from "@/lib/orgAccess";
+
+const ORGANIZER_PROTECTED_FIELDS = [
+    "_id", "slug", "locations", "rating", "memberCount", "sessionsInvalidatedAt", "createdAt", "updatedAt",
+];
 
 // GET single organization
 export async function GET(request, { params }) {
@@ -39,6 +44,22 @@ export async function PUT(request, { params }) {
         const { slug } = await params;
         const body = await request.json();
 
+        const existing = await Organization.findOne({ slug }).select("_id").lean();
+        if (!existing) {
+            return NextResponse.json(
+                { success: false, error: "Organization not found" },
+                { status: 404 }
+            );
+        }
+        if (!(await canManageOrganization(auth.user, existing._id))) return orgForbidden();
+
+        // Organizers edit their org's profile, not the fields that define its
+        // identity or scope: `locations` decides which counties' venues they
+        // may manage, and `slug` is the org's address everywhere.
+        if (!hasRole(auth.user, "admin")) {
+            for (const field of ORGANIZER_PROTECTED_FIELDS) delete body[field];
+        }
+
         const organization = await Organization.findOneAndUpdate(
             { slug },
             body,
@@ -64,10 +85,10 @@ export async function PUT(request, { params }) {
     }
 }
 
-// DELETE organization (admin only)
+// DELETE organization (site admin only)
 export async function DELETE(request, { params }) {
     try {
-        const auth = await requireAdmin();
+        const auth = await requireSiteAdmin();
         if (!auth.authorized) return auth.response;
 
         await dbConnect();

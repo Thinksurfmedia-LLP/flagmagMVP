@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import Role, { seedDefaultRoles } from "@/models/Role";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAdmin, requireSiteAdmin } from "@/lib/apiAuth";
 
 function expandFullAccessPermissions(rawPermissions = []) {
     const selected = new Set(rawPermissions);
@@ -40,8 +40,9 @@ export async function GET() {
     }
 }
 
+// Roles and their permissions are site-wide: only site admins change them.
 export async function POST(request) {
-    const auth = await requireAdmin();
+    const auth = await requireSiteAdmin();
     if (!auth.authorized) return auth.response;
 
     if (auth.user.role !== "admin") {

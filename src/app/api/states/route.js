@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import State from "@/models/State";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireSiteAdmin } from "@/lib/apiAuth";
 
 export async function GET() {
     try {
@@ -15,7 +15,7 @@ export async function GET() {
 
 export async function POST(request) {
     try {
-        const auth = await requireAdmin();
+        const auth = await requireSiteAdmin();
         if (!auth.authorized) return auth.response;
 
         await dbConnect();

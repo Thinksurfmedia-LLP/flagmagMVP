@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import County from "@/models/County";
 import Location from "@/models/Location";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireSiteAdmin } from "@/lib/apiAuth";
 
 export async function GET(request, { params }) {
     try {
@@ -17,7 +17,7 @@ export async function GET(request, { params }) {
 
 export async function POST(request, { params }) {
     try {
-        const auth = await requireAdmin();
+        const auth = await requireSiteAdmin();
         if (!auth.authorized) return auth.response;
 
         await dbConnect();

@@ -4,7 +4,7 @@ import Organization from "@/models/Organization";
 import Season from "@/models/Season";
 import League from "@/models/League";
 import Player from "@/models/Player";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAdmin, requireSiteAdmin } from "@/lib/apiAuth";
 import { logActivity } from "@/lib/activityLogger";
 import { ensurePlaceholderTeams } from "@/lib/placeholderTeams";
 import { containsRegex } from "@/lib/searchRegex";
@@ -120,10 +120,10 @@ export async function GET(request) {
     }
 }
 
-// CREATE organization (admin/organizer only)
+// CREATE organization (site admin only — organizers manage their own org)
 export async function POST(request) {
     try {
-        const auth = await requireAdmin();
+        const auth = await requireSiteAdmin();
         if (!auth.authorized) return auth.response;
 
         await dbConnect();

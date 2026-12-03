@@ -3,7 +3,59 @@ import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import Player from "@/models/Player";
 import GameStat from "@/models/GameStat";
-import { requireAdmin } from "@/lib/apiAuth";
+import Team from "@/models/Team";
+import { requireAdmin, hasRole } from "@/lib/apiAuth";
+import { canManageOrganization, canManagePlayer, getManagedOrganizations, orgForbidden } from "@/lib/orgAccess";
+import { ALL_ORGANIZATIONS, canManageOrganizationId } from "@/lib/orgScope";
+
+// Fields an organizer may never set through this route.
+const ORGANIZER_PROTECTED_PLAYER_FIELDS = ["_id", "user", "legacyArchive"];
+
+/**
+ * Organizers may only change rosters of their own organization's teams: every
+ * team the player joins or leaves (and every team whose stats get deleted)
+ * must be theirs. Teams left as they are don't matter — a shared player can
+ * also be on other organizations' teams. Returns a 403 response or null.
+ */
+async function rosterChangeRefusal(authUser, playerId, body) {
+    const managed = await getManagedOrganizations(authUser);
+    if (managed === ALL_ORGANIZATIONS) return null;
+    const owned = (org) => canManageOrganizationId(managed, org);
+    const refuse = () => orgForbidden("You can only change rosters of your own organization's teams");
+
+    const current = await Team.find({ "players.player": playerId }).select("name organization").lean();
+    if (Array.isArray(body.teams)) {
+        const next = new Set(body.teams.map((t) => String(t?.teamId)));
+        const currentIds = new Set(current.map((t) => String(t._id)));
+        if (current.some((t) => !next.has(String(t._id)) && !owned(t.organization))) return refuse();
+        const added = [...next].filter((teamId) => !currentIds.has(teamId) && mongoose.Types.ObjectId.isValid(teamId));
+        const addedTeams = await Team.find({ _id: { $in: added } }).select("organization").lean();
+        if (addedTeams.some((t) => !owned(t.organization))) return refuse();
+    } else if (body.teamName !== undefined || body.jerseyNumber !== undefined) {
+        // Legacy single-team path takes the player off every current team.
+        if (current.some((t) => !owned(t.organization))) return refuse();
+        if (typeof body.teamName === "string" && body.teamName.trim()) {
+            const target = await Team.findOne({ name: body.teamName }).select("organization").lean();
+            if (target && !owned(target.organization)) return refuse();
+        }
+    }
+    if (Array.isArray(body.deleteStatsFor) && body.deleteStatsFor.length > 0) {
+        const names = body.deleteStatsFor.map(String);
+        const ownedNames = await Team.distinct("name", { name: { $in: names }, organization: { $in: [...managed] } });
+        if (names.some((n) => !ownedNames.includes(n))) return refuse();
+    }
+    return null;
+}
+
+// 404 / 403 response when the caller may not change this player, else null.
+async function playerAccessRefusal(authUser, id) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return NextResponse.json({ success: false, error: "Player not found" }, { status: 404 });
+    }
+    const allowed = await canManagePlayer(authUser, id);
+    if (allowed === null) return NextResponse.json({ success: false, error: "Player not found" }, { status: 404 });
+    return allowed ? null : orgForbidden("You can only manage players in your own organization");
+}
 import { reconcilePlayerStatuses } from "@/lib/playerRosterSync";
 import {
     validateTeamJerseyRequests,
@@ -46,7 +98,24 @@ export async function PUT(request, { params }) {
 
         await dbConnect();
         const { id } = await params;
+        const refusal = await playerAccessRefusal(auth.user, id);
+        if (refusal) return refusal;
         const body = await request.json();
+        if (!hasRole(auth.user, "admin")) {
+            for (const field of ORGANIZER_PROTECTED_PLAYER_FIELDS) delete body[field];
+            const targetOrg = body.organization && typeof body.organization === "object"
+                ? (body.organization._id ?? body.organization.id)
+                : body.organization;
+            // Re-sending the player's current organization (edit forms do) is
+            // fine even when the organizer only reaches them through a roster.
+            const currentOrg = (await Player.findById(id).select("organization").lean())?.organization;
+            if (targetOrg != null && targetOrg !== "" && String(targetOrg) !== String(currentOrg)
+                && !(await canManageOrganization(auth.user, targetOrg))) {
+                return orgForbidden("You can only move players into your own organization");
+            }
+            const rosterRefusal = await rosterChangeRefusal(auth.user, id, body);
+            if (rosterRefusal) return rosterRefusal;
+        }
 
         // Handle Team changes explicitly
         const { teamName, jerseyNumber, teams, removeFromAllTeams, deleteStatsFor, ...playerUpdates } = body;
@@ -293,6 +362,8 @@ export async function DELETE(request, { params }) {
 
         await dbConnect();
         const { id } = await params;
+        const refusal = await playerAccessRefusal(auth.user, id);
+        if (refusal) return refusal;
         // Also clears rosters/retired reservations and syncs the linked
         // user's role — and refuses if the player has recorded history.
         const result = await deletePlayer(id, { actorId: auth.user.id });

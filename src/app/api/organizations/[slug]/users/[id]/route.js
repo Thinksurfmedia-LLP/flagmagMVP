@@ -3,21 +3,37 @@ import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
 import Organization from "@/models/Organization";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAdmin, hasRole } from "@/lib/apiAuth";
+import { canManageOrganization } from "@/lib/orgAccess";
+
+const PRIVILEGED_ROLES = ["admin", "organizer"];
 
 /**
- * Helper to verify the user belongs to the org (guards cross-org access).
+ * Helper to verify the caller manages the org and the user belongs to it
+ * (guards cross-org access).
  */
-async function getOrgAndUser(slug, userId) {
+async function getOrgAndUser(slug, userId, authUser) {
     await dbConnect();
     const org = await Organization.findOne({ slug }).lean();
     if (!org) return { error: "Organization not found", status: 404 };
+    if (!(await canManageOrganization(authUser, org._id))) {
+        return { error: "You can only manage your own organization", status: 403 };
+    }
 
     const user = await User.findById(userId).select("-password").lean();
     if (!user) return { error: "User not found", status: 404 };
 
     if (!user.organization || user.organization.toString() !== org._id.toString()) {
         return { error: "User does not belong to this organization", status: 403 };
+    }
+
+    // An organizer must not demote, deactivate or delete a site admin or a
+    // fellow organizer — only a site admin can change those accounts.
+    if (!hasRole(authUser, "admin")) {
+        const targetRoles = user.roles?.length ? user.roles : [user.role];
+        if (targetRoles.some((r) => PRIVILEGED_ROLES.includes(r))) {
+            return { error: "Only a site admin can change admin or organizer accounts", status: 403 };
+        }
     }
 
     return { org, user };
@@ -32,7 +48,7 @@ export async function PUT(request, { params }) {
 
     try {
         const { slug, id } = await params;
-        const result = await getOrgAndUser(slug, id);
+        const result = await getOrgAndUser(slug, id, auth.user);
         if (result.error) {
             return NextResponse.json({ success: false, error: result.error }, { status: result.status });
         }
@@ -67,7 +83,7 @@ export async function PATCH(request, { params }) {
 
     try {
         const { slug, id } = await params;
-        const result = await getOrgAndUser(slug, id);
+        const result = await getOrgAndUser(slug, id, auth.user);
         if (result.error) {
             return NextResponse.json({ success: false, error: result.error }, { status: result.status });
         }
@@ -95,7 +111,7 @@ export async function DELETE(request, { params }) {
 
     try {
         const { slug, id } = await params;
-        const result = await getOrgAndUser(slug, id);
+        const result = await getOrgAndUser(slug, id, auth.user);
         if (result.error) {
             return NextResponse.json({ success: false, error: result.error }, { status: result.status });
         }
