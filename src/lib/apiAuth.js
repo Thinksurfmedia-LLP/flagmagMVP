@@ -1,5 +1,6 @@
 import { getAuthState, getUserOrgIds } from "@/lib/auth";
 import { NextResponse } from "next/server";
+import { permissionGateRefusal } from "@/lib/statsAppAccess";
 
 const PERMISSION_COMPATIBILITY = {
     manage_organizations: ["organization_view", "organization_create", "organization_update", "organization_delete"],
@@ -113,6 +114,19 @@ export function hasRole(user, role) {
 }
 
 /**
+ * Stats Viewer accounts are read-only: no permission gate lets them through,
+ * see lib/statsAppAccess.js. Returns a 403 result, or null to carry on.
+ */
+function refuseViewOnly(user) {
+    const refusal = permissionGateRefusal(user);
+    if (!refusal) return null;
+    return {
+        authorized: false,
+        response: NextResponse.json({ success: false, error: refusal.error }, { status: refusal.status }),
+    };
+}
+
+/**
  * Check if the user has a specific permission or is an admin.
  * Admins bypass all permission checks.
  */
@@ -121,6 +135,8 @@ export async function requirePermission(permission) {
     if (!auth.authorized) return auth;
 
     if (hasRole(auth.user, "admin")) return auth;
+    const viewOnlyRefusal = refuseViewOnly(auth.user);
+    if (viewOnlyRefusal) return viewOnlyRefusal;
     if (permission === "view_dashboard") return auth;
 
     const perms = auth.user.permissions || [];
@@ -147,6 +163,8 @@ export async function requireAnyPermission(permissions = []) {
     if (!auth.authorized) return auth;
 
     if (hasRole(auth.user, "admin")) return auth;
+    const viewOnlyRefusal = refuseViewOnly(auth.user);
+    if (viewOnlyRefusal) return viewOnlyRefusal;
 
     const perms = auth.user.permissions || [];
     const hasAny = permissions.some((permission) => {

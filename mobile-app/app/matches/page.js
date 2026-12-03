@@ -337,16 +337,18 @@ function MatchListContent() {
                     ) : (
                         <div className="match-box-wrap">
                             {filteredGames.map((game) => (
-                                <MatchCard key={game._id} game={game} onGamesChanged={fetchGames} />
+                                <MatchCard key={game._id} game={game} onGamesChanged={fetchGames} viewOnly={Boolean(user?.viewOnly)} />
                             ))}
                         </div>
                     )}
 
-                    <div className="text-center my-3">
-                        <Link href="/matches/create" className="btn btn-primary">
-                            Create Game
-                        </Link>
-                    </div>
+                    {!user?.viewOnly && (
+                        <div className="text-center my-3">
+                            <Link href="/matches/create" className="btn btn-primary">
+                                Create Game
+                            </Link>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

@@ -5,6 +5,7 @@ import User from "@/models/User";
 import Role from "@/models/Role";
 import "@/models/Organization"; // register schema for populate
 import { signToken, MOBILE_COOKIE_NAME, mobileCookieOptions } from "@/lib/auth";
+import { userRoles, canUseStatsApp, isStatsAppViewOnly } from "@/lib/statsAppAccess";
 
 export async function POST(request) {
     try {
@@ -42,14 +43,15 @@ export async function POST(request) {
             );
         }
 
-        // Check that the user has the statistician role
-        const roles = user.roles?.length ? [...user.roles] : [user.role];
-        if (!roles.includes("statistician")) {
+        // Statisticians record; Stats Viewers only watch (see statsAppAccess.js).
+        const roles = userRoles(user);
+        if (!canUseStatsApp(roles)) {
             return NextResponse.json(
-                { success: false, error: "Only statisticians can access the app" },
+                { success: false, error: "Only statisticians and stats viewers can access the app" },
                 { status: 403 }
             );
         }
+        const viewOnly = isStatsAppViewOnly(roles);
 
         const roleDocs = await Role.find({ slug: { $in: roles } }).lean();
         const perms = [...new Set(roleDocs.flatMap(r => r.permissions))];
@@ -80,6 +82,7 @@ export async function POST(request) {
                     role: user.role,
                     roles,
                     permissions: perms,
+                    viewOnly,
                     // Opt-in only: native apps that send it as a Bearer token
                     // need it in the body; the web stats app keeps the
                     // httpOnly cookie and never sees the token in JS.
