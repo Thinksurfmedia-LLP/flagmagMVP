@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import Organization from "@/models/Organization";
-import { requireAdmin, requireSiteAdmin } from "@/lib/apiAuth";
+import { requireAdmin, requireSiteAdmin, hasRole } from "@/lib/apiAuth";
 import { canManageOrganization, orgForbidden } from "@/lib/orgAccess";
+
+const ORGANIZER_PROTECTED_FIELDS = [
+    "_id", "slug", "locations", "rating", "memberCount", "sessionsInvalidatedAt", "createdAt", "updatedAt",
+];
 
 // GET single organization
 export async function GET(request, { params }) {
@@ -48,6 +52,13 @@ export async function PUT(request, { params }) {
             );
         }
         if (!(await canManageOrganization(auth.user, existing._id))) return orgForbidden();
+
+        // Organizers edit their org's profile, not the fields that define its
+        // identity or scope: `locations` decides which counties' venues they
+        // may manage, and `slug` is the org's address everywhere.
+        if (!hasRole(auth.user, "admin")) {
+            for (const field of ORGANIZER_PROTECTED_FIELDS) delete body[field];
+        }
 
         const organization = await Organization.findOneAndUpdate(
             { slug },

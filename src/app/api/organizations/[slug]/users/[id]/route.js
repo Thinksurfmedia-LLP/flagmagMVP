@@ -3,8 +3,10 @@ import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
 import Organization from "@/models/Organization";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAdmin, hasRole } from "@/lib/apiAuth";
 import { canManageOrganization } from "@/lib/orgAccess";
+
+const PRIVILEGED_ROLES = ["admin", "organizer"];
 
 /**
  * Helper to verify the caller manages the org and the user belongs to it
@@ -23,6 +25,15 @@ async function getOrgAndUser(slug, userId, authUser) {
 
     if (!user.organization || user.organization.toString() !== org._id.toString()) {
         return { error: "User does not belong to this organization", status: 403 };
+    }
+
+    // An organizer must not demote, deactivate or delete a site admin or a
+    // fellow organizer — only a site admin can change those accounts.
+    if (!hasRole(authUser, "admin")) {
+        const targetRoles = user.roles?.length ? user.roles : [user.role];
+        if (targetRoles.some((r) => PRIVILEGED_ROLES.includes(r))) {
+            return { error: "Only a site admin can change admin or organizer accounts", status: 403 };
+        }
     }
 
     return { org, user };
