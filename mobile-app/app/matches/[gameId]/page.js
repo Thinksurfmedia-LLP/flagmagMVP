@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, use } from "react";
+import { useState, useEffect, useCallback, useRef, use } from "react";
 import { useRouter } from "next/navigation";
 import { AuthProvider, useAuth, loginPath } from "../../lib/AuthContext";
 import { apiGet, apiPost, apiPut, generateId } from "../../lib/api";
@@ -12,6 +12,9 @@ import IncompletePassPage from "../../components/IncompletePassPage";
 import InterceptionPage from "../../components/InterceptionPage";
 import SackPage from "../../components/SackPage";
 import RunPage from "../../components/RunPage";
+
+// How often a view-only account re-pulls a live game it's watching.
+const LIVE_REFRESH_MS = 10000;
 
 function LiveGameContent({ gameId }) {
     const router = useRouter();
@@ -60,9 +63,15 @@ function LiveGameContent({ gameId }) {
     const [isPaused, setIsPaused] = useState(false);
     const [showNavLockConfirm, setShowNavLockConfirm] = useState(false);
 
+    // Stats Viewer account: sees the game, records nothing (server enforces
+    // that too — see src/lib/statsAppAccess.js).
+    const readOnly = Boolean(user?.viewOnly);
+    const isInProgress = !!game && game.status === "in_progress";
+
     // A game being actively recorded must not be abandoned via refresh/back/nav.
     // The statistician has to use Cancel Game / Forfeit / End Game instead.
-    const isLive = !!game && game.status === "in_progress";
+    // A viewer isn't recording, so they're free to leave.
+    const isLive = isInProgress && !readOnly;
 
     useEffect(() => {
         if (!authLoading && !user) {
@@ -260,6 +269,44 @@ function LiveGameContent({ gameId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [game?._id, gameId]);
 
+    // A viewer watching a live game sees plays as the statistician records
+    // them: re-pull the game (score, half, status) and its plays on a timer.
+    // Stops by itself once the game is no longer in progress.
+    const firstHalfCompletedRef = useRef(false);
+    useEffect(() => {
+        firstHalfCompletedRef.current = firstHalfCompleted;
+    }, [firstHalfCompleted]);
+
+    const isWatchingLive = readOnly && isInProgress;
+    useEffect(() => {
+        if (!isWatchingLive) return undefined;
+        const refresh = async () => {
+            try {
+                const [gameRes, playsRes] = await Promise.all([
+                    apiGet(`/api/games/${gameId}`),
+                    apiGet(`/api/games/${gameId}/plays`),
+                ]);
+                const allPlays = playsRes.data || [];
+                const inSecondHalf = Boolean(gameRes.data?.firstHalfCompleted) || allPlays.some((p) => p.half === "2nd");
+                if (inSecondHalf && !firstHalfCompletedRef.current) {
+                    // Half just changed — follow it, like the statistician's screen.
+                    setFirstHalfCompleted(true);
+                    setHalf("2nd");
+                    setViewingHalf("2nd");
+                }
+                applyPlays(allPlays, inSecondHalf);
+                if (gameRes.data) setGame(gameRes.data);
+            } catch (err) {
+                // Transient (flaky signal at the field) — the next tick retries.
+                // An expired session is handled inside apiGet (redirects to login).
+                console.error("Live refresh failed:", err);
+            }
+        };
+        const timer = setInterval(refresh, LIVE_REFRESH_MS);
+        return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isWatchingLive, gameId]);
+
     const showToast = (message, type = "") => {
         setToast({ message, type });
         setTimeout(() => setToast(null), 2000);
@@ -422,8 +469,8 @@ function LiveGameContent({ gameId }) {
     // Editing an existing play is allowed on any half up until the game
     // ends — only recording a NEW play stays locked to whichever half is
     // currently viewed vs. actively being recorded (see canAddNewPlay).
-    const canEditPlays = !isGameFinished;
-    const canAddNewPlay = !isGameFinished && viewingHalf === half;
+    const canEditPlays = !isGameFinished && !readOnly;
+    const canAddNewPlay = !isGameFinished && !readOnly && viewingHalf === half;
     const displayTimeoutsA = (viewingHalf === "1st" && firstHalfCompleted && firstHalfSnapshot) ? firstHalfSnapshot.timeoutsA : timeoutsA;
     const displayTimeoutsB = (viewingHalf === "1st" && firstHalfCompleted && firstHalfSnapshot) ? firstHalfSnapshot.timeoutsB : timeoutsB;
     const displayActionLog = (viewingHalf === "1st" && firstHalfCompleted && firstHalfSnapshot) ? firstHalfSnapshot.actionLog : actionLog;
@@ -1098,6 +1145,8 @@ function LiveGameContent({ gameId }) {
                         onClick={() => {
                             if (isGameFinished || firstHalfCompleted) {
                                 setViewingHalf("2nd");
+                            } else if (readOnly) {
+                                showToast("2nd half hasn't started yet", "error");
                             } else {
                                 setShowHalfConfirm(true);
                             }
@@ -1165,7 +1214,7 @@ function LiveGameContent({ gameId }) {
                 )}
 
                 {/* Stat action buttons */}
-                {!isGameFinished && (
+                {!isGameFinished && !readOnly && (
                 <div className="managment-box-area" style={(!canAddNewPlay || isPaused) ? { opacity: 0.4, pointerEvents: "none" } : {}}>
                     {statActions.map((action) => (
                         <div
@@ -1314,7 +1363,7 @@ function LiveGameContent({ gameId }) {
                     </div>
                 )}
 
-                {!isGameFinished && (
+                {!isGameFinished && !readOnly && (
                 <BottomFooter
                     onCancel={() => setShowCancelConfirm(true)}
                     onForfeit={() => setShowForfeitConfirm(true)}

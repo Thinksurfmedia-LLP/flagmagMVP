@@ -35,6 +35,8 @@ function CreateMatchContent() {
 
     useEffect(() => {
         if (!authLoading && !user) router.push(loginPath("/matches/create", sessionEnded));
+        // Stats Viewers can't create games (the server refuses it too).
+        else if (!authLoading && user?.viewOnly) router.replace("/matches");
     }, [authLoading, user, router, sessionEnded]);
 
     // Fetch seasons + leagues + teams when user is available

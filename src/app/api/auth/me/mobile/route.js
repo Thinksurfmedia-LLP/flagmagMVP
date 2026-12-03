@@ -4,6 +4,7 @@ import Role from "@/models/Role";
 import User from "@/models/User";
 import Organization from "@/models/Organization";
 import { getMobileAuthState, MOBILE_COOKIE_NAME } from "@/lib/auth";
+import { isStatsAppViewOnly } from "@/lib/statsAppAccess";
 
 export async function GET() {
     try {
@@ -55,6 +56,7 @@ export async function GET() {
                 role: user.role,
                 roles,
                 permissions,
+                viewOnly: isStatsAppViewOnly(roles),
                 profilePicture: userDoc?.profilePicture || "",
                 organization: userDoc?.organization
                     ? {

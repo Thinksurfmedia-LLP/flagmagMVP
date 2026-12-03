@@ -222,6 +222,16 @@ export const DEFAULT_ROLES = [
         isSystem: true,
     },
     {
+        // Stats app, read-only: sees its organization's games and stats,
+        // records nothing. See src/lib/statsAppAccess.js. Must hold NO
+        // permissions — game reads are public, and PERMISSION_COMPATIBILITY
+        // in lib/apiAuth.js lets even game_view pass a manage_games gate.
+        name: "Stats Viewer",
+        slug: "stats_viewer",
+        permissions: [],
+        isSystem: true,
+    },
+    {
         name: "Team Manager",
         slug: "team_manager",
         permissions: [],

@@ -56,7 +56,8 @@ function isPlaceholderTeamName(name) {
     );
 }
 
-export default function MatchCard({ game, onStart, onGamesChanged }) {
+// viewOnly: Stats Viewer account — can open games, never start or change them.
+export default function MatchCard({ game, onStart, onGamesChanged, viewOnly = false }) {
     const [showConfirm, setShowConfirm] = useState(false);
     const [allTeams, setAllTeams] = useState([]);
     const [loadingTeams, setLoadingTeams] = useState(false);
@@ -280,7 +281,7 @@ export default function MatchCard({ game, onStart, onGamesChanged }) {
                     </ul>
                 </div>
                 <div className="right">
-                    {game.status === "upcoming" && (
+                    {game.status === "upcoming" && !viewOnly && (
                         <button
                             className="btn btn-primary"
                             onClick={handleOpenStartModal}
@@ -288,7 +289,7 @@ export default function MatchCard({ game, onStart, onGamesChanged }) {
                             Start Game
                         </button>
                     )}
-                    {game.status === "upcoming" && hasOriginalFixture && (
+                    {game.status === "upcoming" && hasOriginalFixture && !viewOnly && (
                         <button
                             className="btn btn-info-primary"
                             style={{ marginLeft: 8 }}
@@ -299,7 +300,7 @@ export default function MatchCard({ game, onStart, onGamesChanged }) {
                     )}
                     {game.status === "in_progress" && (
                         <Link href={`/matches/${game._id}`} className="btn btn-primary">
-                            Continue
+                            {viewOnly ? "Watch Live" : "Continue"}
                         </Link>
                     )}
                     {game.status === "completed" && (
