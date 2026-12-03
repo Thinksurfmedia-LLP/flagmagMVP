@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AuthProvider, useAuth, loginPath } from "../lib/AuthContext";
@@ -25,20 +25,27 @@ function MatchListContent() {
     const [loadingGames, setLoadingGames] = useState(true);
     const [search, setSearch] = useState("");
     const [showFilter, setShowFilter] = useState(false);
+    // The org's seasons, and the selected one's id ("" = every game, only
+    // offered to orgs without seasons). Games are fetched one season at a
+    // time: since the legacy imports XFlagFootball has ~21k games (~20MB),
+    // and asking for all of them took long enough cold (~90s) that the
+    // stats app's /api proxy gave up with a plain "Internal Server Error".
+    const [seasons, setSeasons] = useState([]);
+    const [seasonsLoaded, setSeasonsLoaded] = useState(false);
     const [filterSeason, setFilterSeason] = useState("");
     const [filterLeague, setFilterLeague] = useState("");
     const [filterTeam, setFilterTeam] = useState("");
     const [filterLocation, setFilterLocation] = useState("");
-    // The org's current default season — applied to filterSeason exactly
-    // once on first load (see the effect below) so the app opens scoped to
-    // "what's current" instead of every game ever played, while still
-    // letting the user pick a past season afterwards without it snapping back.
-    const [defaultSeasonName, setDefaultSeasonName] = useState("");
-    const [seasonDefaultApplied, setSeasonDefaultApplied] = useState(false);
+    // Only the latest season request may set `games` — switching seasons
+    // quickly must not let a slower, older response overwrite a newer one.
+    const latestRequest = useRef(0);
 
-    // Picking a season is what unlocks the League dropdown — a league name
-    // can now recur across seasons (e.g. "Chino" every summer), so the
-    // league list only makes unambiguous sense once scoped to one season.
+    const orgSlug =
+        user?.organization?.slug ||
+        Object.values(user?.roleOrganizations || {}).find((o) => o?.slug)?.slug;
+
+    // League names recur across seasons (e.g. "Chino" every summer), so a
+    // league picked in one season means nothing in the next.
     const handleSeasonChange = (val) => {
         setFilterSeason(val);
         setFilterLeague("");
@@ -51,49 +58,55 @@ function MatchListContent() {
         }
     }, [authLoading, user, router, sessionEnded]);
 
-    // Fetch all games for this org in a single request (replaces leagues fetch + N games fetches)
+    // Seasons first: the app opens on the org's default (current) season,
+    // else its newest. After that the user picks freely. Keyed on the slug,
+    // not `user` — that object is re-fetched whenever the app returns to the
+    // foreground, which would snap the picked season back to the default.
+    useEffect(() => {
+        if (!orgSlug) {
+            if (!authLoading) setLoadingGames(false);
+            return;
+        }
+        let cancelled = false;
+        (async () => {
+            let list = [];
+            try {
+                const res = await apiGet(`/api/organizations/${orgSlug}/seasons`);
+                list = res.data || [];
+            } catch (err) {
+                // Without seasons the app falls back to the full game list below.
+                console.error("[matches] Error fetching seasons:", err);
+            }
+            if (cancelled) return;
+            const initial = list.find((s) => s.isDefault) || list[0];
+            // Current season on top; the API orders by creation date, which
+            // after the legacy imports is not chronological.
+            setSeasons([...list].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault))));
+            setFilterSeason(initial ? String(initial._id) : "");
+            setSeasonsLoaded(true);
+        })();
+        return () => { cancelled = true; };
+    }, [orgSlug, authLoading]);
+
     const fetchGames = useCallback(async () => {
-        // Resolve org slug — direct org field OR from roleOrganizations (for organizers/statisticians)
-        const orgSlug =
-            user?.organization?.slug ||
-            Object.values(user?.roleOrganizations || {}).find((o) => o?.slug)?.slug;
-        console.log("[matches] user:", JSON.stringify(user));
-        console.log("[matches] orgSlug:", orgSlug);
-        if (!orgSlug) { setLoadingGames(false); return; }
+        if (!orgSlug || !seasonsLoaded) return;
+        const requestId = ++latestRequest.current;
         setLoadingGames(true);
         try {
-            const res = await apiGet(`/api/organizations/${orgSlug}/games`);
-            console.log("[matches] games response:", JSON.stringify(res));
-            setGames(res.data || []);
-
-            // Best-effort — a failure here just means the season filter
-            // starts on "All Seasons" instead of the org's current one,
-            // not a broken game list.
-            try {
-                const seasonsRes = await apiGet(`/api/organizations/${orgSlug}/seasons`);
-                const defaultSeason = (seasonsRes.data || []).find((s) => s.isDefault);
-                if (defaultSeason) setDefaultSeasonName(defaultSeason.name);
-            } catch {}
+            const query = filterSeason ? `?season=${encodeURIComponent(filterSeason)}` : "";
+            const res = await apiGet(`/api/organizations/${orgSlug}/games${query}`);
+            if (requestId === latestRequest.current) setGames(res.data || []);
         } catch (err) {
             console.error("[matches] Error fetching games:", err);
+            if (requestId === latestRequest.current) setGames([]);
         } finally {
-            setLoadingGames(false);
+            if (requestId === latestRequest.current) setLoadingGames(false);
         }
-    }, [user]);
+    }, [orgSlug, seasonsLoaded, filterSeason]);
 
     useEffect(() => {
-        if (user) fetchGames();
-    }, [user, fetchGames]);
-
-    // Apply the org's default season to the filter exactly once — after
-    // this, the user is free to switch to "All Seasons" or a past one
-    // without it getting forced back on a later refetch.
-    useEffect(() => {
-        if (defaultSeasonName && !seasonDefaultApplied) {
-            setFilterSeason(defaultSeasonName);
-            setSeasonDefaultApplied(true);
-        }
-    }, [defaultSeasonName, seasonDefaultApplied]);
+        fetchGames();
+    }, [fetchGames]);
 
     // Filter games by tab + search + filters
     useEffect(() => {
@@ -143,12 +156,7 @@ function MatchListContent() {
             );
         }
 
-        // Dropdown filters
-        if (filterSeason) {
-            filtered = filtered.filter(
-                (g) => g.seasonName?.toLowerCase() === filterSeason.toLowerCase()
-            );
-        }
+        // Dropdown filters (season is applied by the server — see fetchGames)
         if (filterTeam) {
             filtered = filtered.filter(
                 (g) =>
@@ -168,7 +176,7 @@ function MatchListContent() {
         }
 
         setFilteredGames(filtered);
-    }, [games, activeTab, search, filterSeason, filterTeam, filterLocation, filterLeague]);
+    }, [games, activeTab, search, filterTeam, filterLocation, filterLeague]);
 
     // Derive unique teams, locations, seasons for filter dropdowns
     const allTeams = [
@@ -179,18 +187,9 @@ function MatchListContent() {
     const allLocations = [
         ...new Set(games.map((g) => g.location).filter(Boolean)),
     ];
-    const allSeasonNames = [
-        ...new Set(games.map((g) => g.seasonName).filter(Boolean)),
-    ];
-    // Scoped to the selected season — same reason the League filter stays
-    // disabled until a season is picked (see handleSeasonChange above).
+    // `games` is already one season's games, so its league names are unambiguous.
     const allLeagueNames = [
-        ...new Set(
-            games
-                .filter((g) => !filterSeason || g.seasonName === filterSeason)
-                .map((g) => g.leagueName)
-                .filter(Boolean)
-        ),
+        ...new Set(games.map((g) => g.leagueName).filter(Boolean)),
     ];
 
     if (authLoading) {
@@ -243,9 +242,13 @@ function MatchListContent() {
                                 value={filterSeason}
                                 onChange={(e) => handleSeasonChange(e.target.value)}
                             >
-                                <option value="">All Seasons</option>
-                                {allSeasonNames.map((s) => (
-                                    <option key={s} value={s}>{s}</option>
+                                {/* No "All Seasons" when the org has seasons: that's every
+                                    game since 2007 for XFlagFootball (see fetchGames). */}
+                                {seasons.length === 0 && <option value="">All Seasons</option>}
+                                {seasons.map((s) => (
+                                    <option key={s._id} value={String(s._id)}>
+                                        {s.name}{s.isDefault ? " (current)" : ""}
+                                    </option>
                                 ))}
                             </select>
                         </div>
@@ -255,9 +258,8 @@ function MatchListContent() {
                                 className="form-control select-form-control"
                                 value={filterLeague}
                                 onChange={(e) => setFilterLeague(e.target.value)}
-                                disabled={!filterSeason}
                             >
-                                <option value="">{filterSeason ? "All Leagues" : "Select a season first"}</option>
+                                <option value="">All Leagues</option>
                                 {allLeagueNames.map((l) => (
                                     <option key={l} value={l}>{l}</option>
                                 ))}
