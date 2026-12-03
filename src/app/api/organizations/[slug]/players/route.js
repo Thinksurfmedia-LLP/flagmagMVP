@@ -4,6 +4,7 @@ import Organization from "@/models/Organization";
 import User from "@/models/User";
 import Player from "@/models/Player";
 import { requireAdmin } from "@/lib/apiAuth";
+import { canManageOrganization, orgForbidden } from "@/lib/orgAccess";
 import { withRosterTeams } from "@/lib/playerRosterTeams";
 import { validateTeamJerseyRequests, pushPlayerAtomic, inTransaction, RosterConflictError } from "@/lib/teamJerseyGuard";
 import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
@@ -22,6 +23,7 @@ export async function GET(request, { params }) {
         if (!org) {
             return NextResponse.json({ success: false, error: "Organization not found" }, { status: 404 });
         }
+        if (!(await canManageOrganization(auth.user, org._id))) return orgForbidden();
 
         // Find users belonging to this org
         const orgUsers = await User.find({ organization: org._id }).select("_id").lean();
@@ -52,6 +54,7 @@ export async function POST(request, { params }) {
         if (!org) {
             return NextResponse.json({ success: false, error: "Organization not found" }, { status: 404 });
         }
+        if (!(await canManageOrganization(auth.user, org._id))) return orgForbidden();
 
         body = await request.json();
 

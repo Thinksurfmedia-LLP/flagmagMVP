@@ -4,6 +4,7 @@ import State from "@/models/State";
 import County from "@/models/County";
 import Venue from "@/models/Location";
 import { requireAdmin } from "@/lib/apiAuth";
+import { canManageCounty, orgForbidden } from "@/lib/orgAccess";
 import { isValidPhoneNumber } from "@/lib/validators";
 
 /**
@@ -56,6 +57,11 @@ export async function POST(request) {
 
         if (!isValidPhoneNumber(managerPhone)) {
             return NextResponse.json({ success: false, error: "Enter a valid phone number (digits only, 7–15 digits)" }, { status: 400 });
+        }
+
+        // Organizers add venues only where their organization operates.
+        if (!(await canManageCounty(auth.user, { countyName, stateAbbr }))) {
+            return orgForbidden("You can only add venues in your organization's locations");
         }
 
         // Upsert state

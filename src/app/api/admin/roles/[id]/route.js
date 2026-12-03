@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import Role from "@/models/Role";
 import User from "@/models/User";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireSiteAdmin } from "@/lib/apiAuth";
 
 function expandFullAccessPermissions(rawPermissions = []) {
     const selected = new Set(rawPermissions);
@@ -25,7 +25,7 @@ function expandFullAccessPermissions(rawPermissions = []) {
 }
 
 export async function PUT(request, { params }) {
-    const auth = await requireAdmin();
+    const auth = await requireSiteAdmin();
     if (!auth.authorized) return auth.response;
 
     if (auth.user.role !== "admin") {
@@ -75,7 +75,7 @@ export async function PUT(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-    const auth = await requireAdmin();
+    const auth = await requireSiteAdmin();
     if (!auth.authorized) return auth.response;
 
     if (auth.user.role !== "admin") {

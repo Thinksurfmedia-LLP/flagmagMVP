@@ -4,6 +4,17 @@ import dbConnect from "@/lib/dbConnect";
 import Player from "@/models/Player";
 import GameStat from "@/models/GameStat";
 import { requireAdmin } from "@/lib/apiAuth";
+import { canManageOrganization, canManagePlayer, orgForbidden } from "@/lib/orgAccess";
+
+// 404 / 403 response when the caller may not change this player, else null.
+async function playerAccessRefusal(authUser, id) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return NextResponse.json({ success: false, error: "Player not found" }, { status: 404 });
+    }
+    const allowed = await canManagePlayer(authUser, id);
+    if (allowed === null) return NextResponse.json({ success: false, error: "Player not found" }, { status: 404 });
+    return allowed ? null : orgForbidden("You can only manage players in your own organization");
+}
 import { reconcilePlayerStatuses } from "@/lib/playerRosterSync";
 import {
     validateTeamJerseyRequests,
@@ -46,7 +57,16 @@ export async function PUT(request, { params }) {
 
         await dbConnect();
         const { id } = await params;
+        const refusal = await playerAccessRefusal(auth.user, id);
+        if (refusal) return refusal;
         const body = await request.json();
+        const targetOrg = body.organization && typeof body.organization === "object"
+            ? (body.organization._id ?? body.organization.id)
+            : body.organization;
+        if (targetOrg != null && targetOrg !== ""
+            && !(await canManageOrganization(auth.user, targetOrg))) {
+            return orgForbidden("You can only move players into your own organization");
+        }
 
         // Handle Team changes explicitly
         const { teamName, jerseyNumber, teams, removeFromAllTeams, deleteStatsFor, ...playerUpdates } = body;
@@ -293,6 +313,8 @@ export async function DELETE(request, { params }) {
 
         await dbConnect();
         const { id } = await params;
+        const refusal = await playerAccessRefusal(auth.user, id);
+        if (refusal) return refusal;
         // Also clears rosters/retired reservations and syncs the linked
         // user's role — and refuses if the player has recorded history.
         const result = await deletePlayer(id, { actorId: auth.user.id });

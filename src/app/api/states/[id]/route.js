@@ -3,11 +3,11 @@ import dbConnect from "@/lib/dbConnect";
 import State from "@/models/State";
 import County from "@/models/County";
 import Location from "@/models/Location";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireSiteAdmin } from "@/lib/apiAuth";
 
 export async function PUT(request, { params }) {
     try {
-        const auth = await requireAdmin();
+        const auth = await requireSiteAdmin();
         if (!auth.authorized) return auth.response;
 
         await dbConnect();
@@ -25,7 +25,7 @@ export async function PUT(request, { params }) {
 
 export async function DELETE(request, { params }) {
     try {
-        const auth = await requireAdmin();
+        const auth = await requireSiteAdmin();
         if (!auth.authorized) return auth.response;
 
         await dbConnect();
