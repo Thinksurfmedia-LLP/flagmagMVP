@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ProductDetailView from "@/components/store/ProductDetailView";
 import ProductAccordion from "@/components/store/ProductAccordion";
+import StarRating from "@/components/store/StarRating";
 import ProductReviews from "@/components/store/ProductReviews";
 import ProductCard from "@/components/store/ProductCard";
 import { parseCatalogQuery } from "@/lib/store/catalogQuery";
@@ -17,7 +18,6 @@ export const dynamic = "force-dynamic";
 
 const RELATED_LIMIT = 4;
 const SEP = "//";
-const STAR_COUNT = 5;
 
 export async function generateMetadata({ params }) {
     const { slug } = await params;
@@ -68,12 +68,7 @@ function ProductIntro({ product }) {
                     )}
                 </div>
                 <div className="col-auto">
-                    {/* Static until reviews exist (spec), matching the reviews block. */}
-                    <ul className="star-rating" aria-label="Rating">
-                        {Array.from({ length: STAR_COUNT }, (_, i) => (
-                            <li key={i}><i className="fa-solid fa-star"></i></li>
-                        ))}
-                    </ul>
+                    <StarRating value={product.ratingAvg || 0} label={product.ratingCount ? undefined : "No ratings yet"} />
                 </div>
             </div>
         </>
@@ -90,6 +85,8 @@ export default async function ProductPage({ params, searchParams }) {
     const category = product.category;
     const initial = initialSelection(product.variants, query || {});
     const viewProduct = {
+        _id: product._id,
+        soldOutPolicy: product.soldOutPolicy || "stop",
         slug: product.slug,
         name: product.name,
         images: product.images || [],
@@ -132,7 +129,7 @@ export default async function ProductPage({ params, searchParams }) {
                         </ProductDetailView>
                     </div>
 
-                    <ProductReviews />
+                    <ProductReviews slug={product.slug} productId={product._id} />
                 </div>
             </section>
 

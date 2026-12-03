@@ -6,7 +6,7 @@ export const MAX_VARIANTS = 50;
 const SIZE_PRESET = ["XS", "S", "M", "L", "XL", "XXL"];
 const DEFAULT_HEX = "#000000";
 
-export const emptyVariant = () => ({ sku: "", size: "", color: "", colorHex: "", stock: "0" });
+export const emptyVariant = () => ({ _id: "", stockOriginal: null, sku: "", size: "", color: "", colorHex: "", stock: "0" });
 
 const comboKey = (v) => `${v.size.trim().toLowerCase()}|${v.color.trim().toLowerCase()}`;
 
@@ -26,7 +26,7 @@ export default function VariantsEditor({ variants, onChange, error }) {
         const color = genColor.trim();
         const existing = new Set(variants.map(comboKey));
         const added = SIZE_PRESET
-            .map((size) => ({ sku: "", size, color, colorHex: genHex, stock: "0" }))
+            .map((size) => ({ _id: "", stockOriginal: null, sku: "", size, color, colorHex: genHex, stock: "0" }))
             .filter((v) => !existing.has(comboKey(v)));
         onChange([...variants, ...added].slice(0, MAX_VARIANTS));
     };
@@ -64,7 +64,7 @@ export default function VariantsEditor({ variants, onChange, error }) {
                     </thead>
                     <tbody>
                         {variants.map((v, i) => (
-                            <tr key={i}>
+                            <tr key={v._id || i}>
                                 <td>{input(v, i, "size", { placeholder: "M" })}</td>
                                 <td>{input(v, i, "color", { placeholder: "Black" })}</td>
                                 <td>

@@ -10,12 +10,16 @@ import ColorPhotosEditor from "./ColorPhotosEditor";
 import { pruneColorImages } from "@/lib/store/colorPhotos";
 
 const STATUSES = ["draft", "active", "archived"];
+const SOLD_OUT_OPTIONS = [
+    { value: "stop", label: "Stop selling" },
+    { value: "backorder", label: "Allow back-order" },
+];
 
 function toFormState(product) {
     if (!product) {
         return {
             name: "", category: "", shortDescription: "", description: "",
-            price: "", compareAtPrice: "", isFeatured: false, status: "draft",
+            price: "", compareAtPrice: "", isFeatured: false, status: "draft", soldOutPolicy: "stop",
             images: [], variants: [emptyVariant()],
             subtitle: "", highlight: "", details: "", specsCare: "",
             tagsText: "", newBadge: "auto", colorImages: [],
@@ -30,6 +34,7 @@ function toFormState(product) {
         compareAtPrice: product.compareAtPrice != null ? String(product.compareAtPrice) : "",
         isFeatured: !!product.isFeatured,
         status: product.status || "draft",
+        soldOutPolicy: product.soldOutPolicy || "stop",
         images: product.images || [],
         subtitle: product.subtitle || "",
         highlight: product.highlight || "",
@@ -39,6 +44,8 @@ function toFormState(product) {
         newBadge: product.newBadge || "auto",
         colorImages: (product.colorImages || []).map((e) => ({ color: e.color, image: e.image })),
         variants: (product.variants || []).map((v) => ({
+            _id: v._id ? String(v._id) : "",
+            stockOriginal: v.stock ?? 0,
             sku: v.sku || "", size: v.size || "", color: v.color || "",
             colorHex: v.colorHex || "", stock: String(v.stock ?? 0),
         })),
@@ -62,6 +69,7 @@ function toPayload(form) {
         price: form.price,
         compareAtPrice: form.compareAtPrice === "" ? null : form.compareAtPrice,
         variants: form.variants.map((v) => ({ ...v, stock: v.stock === "" ? "" : Number(v.stock) })),
+        soldOutPolicy: form.soldOutPolicy,
         status: form.status, // always sent: PUT is a full replace and a missing status would unpublish
         isFeatured: form.isFeatured,
     };
@@ -126,7 +134,7 @@ export default function ProductForm({ initial, onSaved }) {
     const sectionStyle = { padding: "20px 24px", borderBottom: "1px solid #eef0f4" };
 
     return (
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="admin-store-text">
             <div className="admin-card" style={{ marginBottom: 24 }}>
                 <div className="admin-card-header">
                     <h3>{initial ? "Edit Product" : "New Product"}</h3>
@@ -181,6 +189,12 @@ export default function ProductForm({ initial, onSaved }) {
                             </select>
                         </div>
                     </div>
+                    <div className="admin-form-group" style={{ width: 200 }}>
+                        <label className="admin-form-label" htmlFor="product-sold-out">When sold out</label>
+                        <select id="product-sold-out" className="admin-form-select" {...text("soldOutPolicy")}>
+                            {SOLD_OUT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
+                    </div>
                     <label htmlFor="product-featured" style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14 }}>
                         <input id="product-featured" type="checkbox" checked={form.isFeatured} onChange={(e) => set({ isFeatured: e.target.checked })} />
                         Featured product
@@ -188,12 +202,12 @@ export default function ProductForm({ initial, onSaved }) {
                 </div>
 
                 <div style={sectionStyle}>
-                    <h4 style={{ marginTop: 0 }}>Images</h4>
+                    <h4 className="admin-section-title" style={{ marginTop: 0 }}>Images</h4>
                     <ImagesEditor images={form.images} onChange={(images) => set({ images, colorImages: pruneColorImages(form.colorImages, form.variants, images) })} onError={showError} />
                 </div>
 
                 <div style={sectionStyle}>
-                    <h4 style={{ marginTop: 0 }}>Variants</h4>
+                    <h4 className="admin-section-title" style={{ marginTop: 0 }}>Variants</h4>
                     <VariantsEditor
                         variants={form.variants}
                         onChange={(variants) => { setVariantError(""); set({ variants }); }}
@@ -202,7 +216,7 @@ export default function ProductForm({ initial, onSaved }) {
                 </div>
 
                 <div style={sectionStyle}>
-                    <h4 style={{ marginTop: 0 }}>Colour photos</h4>
+                    <h4 className="admin-section-title" style={{ marginTop: 0 }}>Colour photos</h4>
                     <ColorPhotosEditor
                         variants={form.variants}
                         images={form.images}

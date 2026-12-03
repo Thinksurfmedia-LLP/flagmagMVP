@@ -206,3 +206,31 @@ test("colorImages: colour containing a dot works", () => {
     assert.equal(r.ok, true);
     assert.deepEqual(r.value.colorImages, [{ color: "St. Patrick Green", image: img }]);
 });
+
+test("isUpdate with missing or empty status omits the status key; create still defaults to draft", () => {
+    for (const status of [undefined, ""]) {
+        const r = normalizeProductInput(validProduct({ status }), { isUpdate: true });
+        assert.equal(r.ok, true);
+        assert.equal("status" in r.value, false);
+    }
+    assert.equal(normalizeProductInput(validProduct({ status: undefined })).value.status, "draft");
+    assert.equal(normalizeProductInput(validProduct({ status: "active" }), { isUpdate: true }).value.status, "active");
+});
+test("rejects mixing a no-option variant with sized or coloured ones", () => {
+    const r = normalizeProductInput(validProduct({ variants: [{ size: "", color: "", stock: 1 }, { size: "M", color: "", stock: 1 }] }));
+    assert.equal(r.error, "A product without options can't be mixed with sized or coloured variants");
+});
+test("soldOutPolicy defaults to stop, accepts backorder, rejects others", () => {
+    assert.equal(normalizeProductInput(validProduct()).value.soldOutPolicy, "stop");
+    assert.equal(normalizeProductInput(validProduct({ soldOutPolicy: "backorder" })).value.soldOutPolicy, "backorder");
+    assert.equal(normalizeProductInput(validProduct({ soldOutPolicy: "nope" })).error, "Invalid sold-out setting");
+});
+test("variants keep a valid _id and stockOriginal; bad _id is rejected", () => {
+    const id = "a".repeat(24);
+    const r = normalizeProductInput(validProduct({ variants: [{ _id: id, size: "M", stock: 3, stockOriginal: "3" }, { size: "L", stock: 1 }] }));
+    assert.equal(r.value.variants[0]._id, id);
+    assert.equal(r.value.variants[0].stockOriginal, 3);
+    assert.equal(r.value.variants[1]._id, "");
+    assert.equal(r.value.variants[1].stockOriginal, null);
+    assert.equal(normalizeProductInput(validProduct({ variants: [{ _id: "zz", size: "M", stock: 1 }] })).ok, false);
+});

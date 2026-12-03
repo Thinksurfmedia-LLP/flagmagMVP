@@ -5,17 +5,20 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/store/pricing";
 import { bestDiscountLabel } from "@/lib/store/categoryStats";
 import WishlistLink from "@/components/store/WishlistLink";
+import CartLink from "@/components/store/CartLink";
+import StarRating from "@/components/store/StarRating";
 
 const TILE_STYLE = {
     display: "flex", alignItems: "center", gap: 12, aspectRatio: "456 / 314", padding: "0 16px",
     borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", overflow: "hidden", color: "#fff",
     background: "linear-gradient(120deg, #1D1F24 29%, #0B0C10 100%)",
 };
+const STAR_STYLE = { display: "flex", gap: 3, listStyle: "none", margin: "8px 0 0", padding: 0, color: "#FFC107", fontSize: 12 };
 const DISPLAY_FONT = { fontFamily: '"Cros", sans-serif', textTransform: "uppercase" };
 
 /** Generated tile in the template banner's style, from real category data. */
 function GeneratedTile({ category }) {
-    const { name, coverImage, minPrice, bestDiscountPercent } = category;
+    const { name, coverImage, minPrice, bestDiscountPercent, ratingAvg } = category;
     return (
         <div style={TILE_STYLE}>
             <div style={{ flex: "0 0 45%", height: "100%", display: "flex", alignItems: "center" }}>
@@ -35,11 +38,7 @@ function GeneratedTile({ category }) {
                         )}
                     </div>
                 )}
-                <ul className="star-rating" aria-hidden="true" style={{ display: "flex", gap: 3, listStyle: "none", margin: "8px 0 0", padding: 0, color: "#FFC107", fontSize: 12 }}>
-                    {[0, 1, 2, 3, 4].map((n) => (
-                        <li key={n}><i className="fa-solid fa-star"></i></li>
-                    ))}
-                </ul>
+                <StarRating value={ratingAvg || 0} label={ratingAvg ? undefined : "No ratings yet"} style={STAR_STYLE} />
             </div>
         </div>
     );
@@ -64,7 +63,7 @@ const OWL_OPTIONS = {
 export default function ActivityCarousel({ categories }) {
     const carouselRef = useRef(null);
     const tiles = categories.filter((c) => c.activeCount > 0);
-    const tileKey = tiles.map((c) => `${c.slug}|${c.image || ""}|${c.minPrice}|${c.bestDiscountPercent}|${c.coverImage || ""}`).join(",");
+    const tileKey = tiles.map((c) => `${c.slug}|${c.image || ""}|${c.minPrice}|${c.bestDiscountPercent}|${c.coverImage || ""}|${c.ratingAvg || 0}`).join(",");
 
     useEffect(() => {
         if (!tileKey || !carouselRef.current) return undefined;
@@ -106,6 +105,7 @@ export default function ActivityCarousel({ categories }) {
                         <div className="d-flex gap-2 justify-content-center">
                             <Link href="/store" className="btn btn-primary">See All</Link>
                             <WishlistLink />
+                            <CartLink />
                         </div>
                     </div>
                 </div>

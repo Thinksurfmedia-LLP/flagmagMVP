@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 export const ok = (data, init, extra = {}) => NextResponse.json({ success: true, data, ...extra }, init);
 
-export const fail = (error, status) => NextResponse.json({ success: false, error }, { status });
+export const fail = (error, status, extra = {}) => NextResponse.json({ success: false, error, ...extra }, { status });
 
 export const created = (data) => ok(data, { status: 201 });
 

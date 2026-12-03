@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import WishlistHeart from "@/components/store/WishlistHeart";
+import CartLink from "@/components/store/CartLink";
 
 const STATUS_MS = 2500;
 const toastStyle = {
@@ -37,7 +38,7 @@ async function shareOrCopy(title, url) {
 }
 
 /**
- * The template's `ul.social`: share (paper plane) + wishlist heart.
+ * The template's `ul.social`: cart link + share (paper plane) + wishlist heart.
  * @param {{ slug: string, name: string, size?: string, color?: string }} props
  */
 export default function ProductHeaderActions({ slug, name, size = "", color = "" }) {
@@ -55,7 +56,8 @@ export default function ProductHeaderActions({ slug, name, size = "", color = ""
     };
 
     return (
-        <>
+        <div className="d-flex align-items-center gap-3">
+            <CartLink />
             <ul className="social">
                 <li>
                     <a href="#" role="button" aria-label="Share this product" onClick={share}>
@@ -66,6 +68,6 @@ export default function ProductHeaderActions({ slug, name, size = "", color = ""
             </ul>
             <span role="status" aria-live="polite" className={status ? undefined : "visually-hidden"}
                 style={status ? toastStyle : undefined}>{status}</span>
-        </>
+        </div>
     );
 }

@@ -1,5 +1,5 @@
 // Thin wrapper around PayPal's REST Orders v2 API (sandbox or live, picked
-// via PAYPAL_ENV). No SDK dependency — three fetch calls is all this needs.
+// via PAYPAL_ENV). No SDK dependency — a few fetch calls is all this needs.
 
 export function getPayPalBaseUrl() {
     const env = (process.env.PAYPAL_ENV || "sandbox").toLowerCase();
@@ -103,9 +103,12 @@ export async function createOrder({ amount, referenceId }) {
 /**
  * Capture a previously-created, buyer-approved PayPal order.
  * @param {string} orderId
+ * @param {{ requestId?: string }} [options] requestId is sent as PayPal-Request-Id, so a
+ *   retried capture with the same id gets PayPal's original response instead of an
+ *   ORDER_ALREADY_CAPTURED error. Omitted = no idempotency key (previous behaviour).
  * @returns {Promise<object>} raw PayPal capture response
  */
-export async function captureOrder(orderId) {
+export async function captureOrder(orderId, { requestId } = {}) {
     const accessToken = await getAccessToken();
 
     const res = await fetch(`${getPayPalBaseUrl()}/v2/checkout/orders/${orderId}/capture`, {
@@ -113,12 +116,34 @@ export async function captureOrder(orderId) {
         headers: {
             Authorization: `Bearer ${accessToken}`,
             "Content-Type": "application/json",
+            ...(requestId ? { "PayPal-Request-Id": requestId } : {}),
         },
     });
 
     const data = await res.json();
     if (!res.ok) {
         throw new Error(`PayPal order capture failed (${res.status}): ${JSON.stringify(data)}`);
+    }
+    return data;
+}
+
+/**
+ * Read a PayPal order (e.g. to learn whether a capture that errored actually went through).
+ * @param {string} orderId PayPal order id
+ * @returns {Promise<object>} raw PayPal order; a COMPLETED one carries
+ *   purchase_units[0].payments.captures like a capture response
+ */
+export async function getOrder(orderId) {
+    const accessToken = await getAccessToken();
+
+    const res = await fetch(`${getPayPalBaseUrl()}/v2/checkout/orders/${encodeURIComponent(orderId)}`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+        throw new Error(`PayPal order lookup failed (${res.status}): ${JSON.stringify(data)}`);
     }
     return data;
 }
