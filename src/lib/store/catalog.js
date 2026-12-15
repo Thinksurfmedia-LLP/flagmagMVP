@@ -20,7 +20,13 @@ export function serialize(doc) {
 
 const emptyResult = (page) => ({ items: [], total: 0, page, pageCount: 1 });
 
-export async function listProducts(query, { includeDrafts = false, status } = {}) {
+/** Adds `_id $in` when a product id list is given. An empty array matches nothing. */
+function restrictToIds(filter, productIds) {
+    if (Array.isArray(productIds)) filter._id = { $in: productIds };
+    return filter;
+}
+
+export async function listProducts(query, { includeDrafts = false, status, productIds } = {}) {
     await dbConnect();
     let categoryId;
     if (query.category) {
@@ -30,6 +36,7 @@ export async function listProducts(query, { includeDrafts = false, status } = {}
     }
     const { filter, sort, skip, limit } = buildCatalogFilter(query, { categoryId, includeDrafts });
     if (includeDrafts && PRODUCT_STATUSES.includes(status)) filter.status = status;
+    restrictToIds(filter, productIds);
 
     // Case-insensitive name order; other sorts skip collation so they keep their indexes.
     const itemsQuery = Product.find(filter).sort(sort).skip(skip).limit(limit).populate("category", "name slug");
@@ -46,11 +53,12 @@ export async function getProductBySlug(slug, { includeDrafts = false } = {}) {
 }
 
 /** Active products for a list of slugs (used by the wishlist). Invalid entries are ignored. */
-export async function listProductsBySlugs(slugs) {
+export async function listProductsBySlugs(slugs, { productIds } = {}) {
     const valid = [...new Set(slugs)].filter((s) => typeof s === "string" && WISHLIST_SLUG_RE.test(s)).slice(0, MAX_SLUGS);
     if (valid.length === 0) return [];
     await dbConnect();
-    return Product.find({ slug: { $in: valid }, status: "active" }).populate("category", "name slug").lean();
+    const filter = restrictToIds({ slug: { $in: valid }, status: "active" }, productIds);
+    return Product.find(filter).populate("category", "name slug").lean();
 }
 
 export async function getProductById(id) {
@@ -59,11 +67,12 @@ export async function getProductById(id) {
     return Product.findById(id).populate("category", "name slug").lean();
 }
 
-export async function listCategoriesWithCounts() {
+export async function listCategoriesWithCounts({ productIds } = {}) {
     await dbConnect();
+    const activeFilter = restrictToIds({ status: "active" }, productIds);
     const [categories, active] = await Promise.all([
         ProductCategory.find().sort({ sortOrder: 1, name: 1 }).lean(),
-        Product.find({ status: "active" }).sort({ createdAt: -1, _id: 1 }).select("category price compareAtPrice images ratingAvg ratingCount").lean(),
+        Product.find(activeFilter).sort({ createdAt: -1, _id: 1 }).select("category price compareAtPrice images ratingAvg ratingCount").lean(),
     ]);
     const stats = summarizeByCategory(active);
     const counts = new Map();
@@ -82,11 +91,11 @@ export async function listCategoriesWithCounts() {
     }));
 }
 
-export async function getFacetOptions() {
+export async function getFacetOptions({ productIds } = {}) {
     await dbConnect();
     const [variantRows, priceRows] = await Promise.all([
-        Product.find({ status: "active" }).select("variants.color variants.colorHex variants.size").lean(),
-        Product.find({ status: "active" }).sort({ price: -1 }).limit(1).select("price").lean(),
+        Product.find(restrictToIds({ status: "active" }, productIds)).select("variants.color variants.colorHex variants.size").lean(),
+        Product.find(restrictToIds({ status: "active" }, productIds)).sort({ price: -1 }).limit(1).select("price").lean(),
     ]);
     const colors = new Map();
     const sizes = new Set();

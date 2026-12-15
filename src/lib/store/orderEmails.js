@@ -13,6 +13,8 @@ const REASON_LABELS = {
     payment_pending: "Payment is pending at PayPal — confirm it there before fulfilling",
     fulfilment_error: "Stock/coupon update failed — check manually",
     payment_unconfirmed: "PayPal result unknown — check PayPal",
+    storefront_credit_limit: "Storefront's unsettled balance is over its credit limit — settle before fulfilling",
+    stock_return_failed: "Stock could not be returned after a cancelled hold — check the product stock logged for this order",
 };
 
 const variantLabel = (line) => [line.color, line.size].filter(Boolean).join(" / ");
@@ -89,6 +91,20 @@ function buyerOrderEmail(order) {
     };
 }
 
+/** Admin-only block for a storefront order: the payment is the storefront's, not verified here. */
+function storefrontBlock(order) {
+    const payment = order.externalPayment || {};
+    const customer = order.storefrontCustomer || {};
+    const summary = `Storefront order — paid with the storefront's PayPal (capture ${payment.captureId || "none"}, `
+        + `${money(payment.capturedAmount)}). Payment unverified by FlagMag. `
+        + "Refunds come from the storefront's PayPal account.";
+    const who = `Customer: ${customer.name || ""} <${customer.email || ""}>.`;
+    return {
+        html: `<p style="background:#fff4e5;padding:10px"><strong>${esc(summary)}</strong><br>${esc(who)}</p>`,
+        text: `${summary}\n${who}\n\n`,
+    };
+}
+
 /** adminUrl may be empty (no STORE_SITE_URL configured): the link is then left out. */
 function adminOrderEmail(order, adminUrl) {
     const contact = order.contact || {};
@@ -98,16 +114,18 @@ function adminOrderEmail(order, adminUrl) {
     const reviewHtml = reasons.length
         ? `<p style="color:#d62828"><strong>Needs review:</strong><br>${reasons.map(esc).join("<br>")}</p>`
         : "";
+    const storefront = order.source === "storefront" ? storefrontBlock(order) : { html: "", text: "" };
     const contactHtml = `<p><strong>Buyer:</strong> ${esc(contact.name)}<br>${esc(contact.email)}<br>${esc(contact.phone)}</p>`;
     const linkHtml = adminUrl ? `<p style="margin-top:20px"><a href="${esc(adminUrl)}">Open the order in admin</a></p>` : "";
     const linkText = adminUrl ? `\n\nAdmin: ${adminUrl}` : "";
     return {
         subject,
-        html: wrap(`<h2>New store order ${esc(order.number)}</h2>${reviewHtml}${contactHtml}`
+        html: wrap(`<h2>New store order ${esc(order.number)}</h2>${reviewHtml}${storefront.html}${contactHtml}`
             + orderHtml(order)
             + linkHtml),
         text: `New store order ${order.number}\n\n`
             + (reasons.length ? `NEEDS REVIEW:\n${reasons.join("\n")}\n\n` : "")
+            + storefront.text
             + `Buyer: ${contact.name}\n${contact.email}\n${contact.phone}\n\n${orderText(order)}${linkText}\n`,
     };
 }

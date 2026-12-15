@@ -38,10 +38,16 @@ function canTransition(order, to) {
  * Admin actions outside the status flow:
  * "mark_paid" (a flagged pending payment the admin verified in PayPal) and
  * "resolve_review" (clear the needs-review flag on any flagged order).
+ * Storefront orders never offer mark_paid or resolve_review while pending: a flagged one with a
+ * recorded storefront capture offers "confirm_storefront_payment" instead.
  */
 function adminActions(order) {
     if (!isFlagged(order)) return [];
-    return order.status === "pending_payment" ? ["mark_paid", "resolve_review"] : ["resolve_review"];
+    if (order.status !== "pending_payment") return ["resolve_review"];
+    if (order.source === "storefront") {
+        return order.externalPayment?.captureId ? ["confirm_storefront_payment"] : [];
+    }
+    return ["mark_paid", "resolve_review"];
 }
 
 function canAdminAct(order, action) {

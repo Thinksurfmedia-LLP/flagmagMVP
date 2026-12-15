@@ -11,21 +11,51 @@ import { STATUS_LABELS, nextStatuses, adminActions } from "@/lib/store/orderStat
 import { REASON_LABELS } from "@/lib/store/orderEmails";
 
 const CANCEL_NOTE = "Refund the buyer in PayPal — refunds aren't automatic yet.";
+const STOREFRONT_CANCEL_NOTE = "Refund the buyer from the storefront's PayPal account.";
 const RESTOCK_NOTE = "Cancelling doesn't restock items or restore coupon uses.";
-const ACTION_LABELS = { mark_paid: "Mark paid (verified in PayPal)", resolve_review: "Resolve review" };
-const ACTION_DONE = { mark_paid: "Order marked paid", resolve_review: "Review resolved" };
+const ACTION_LABELS = {
+    mark_paid: "Mark paid (verified in PayPal)",
+    resolve_review: "Resolve review",
+    confirm_storefront_payment: "Confirm storefront payment (checked in storefront PayPal)",
+};
+const ACTION_DONE = {
+    mark_paid: "Order marked paid",
+    resolve_review: "Review resolved",
+    confirm_storefront_payment: "Payment confirmed",
+};
+const TRACKING_URL_PREFIX = "https://";
 const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleString() : "—");
+const cancelNote = (order) => (order.source === "storefront" ? STOREFRONT_CANCEL_NOTE : CANCEL_NOTE);
+const HELD_STOCK_NOTE = "Cancelling gives the held stock back.";
+const UNCAPTURED_HOLD_NOTE = "The held stock is returned; the buyer was not charged.";
+const isHoldingStock = (order) => order.source === "storefront" && order.status === "pending_payment" && Boolean(order.reservation?.stockHeld);
+const isUncapturedStorefrontHold = (order) => order.source === "storefront" && order.status === "pending_payment" && !order.externalPayment?.captureId;
+const restockNote = (order) => (isHoldingStock(order) ? HELD_STOCK_NOTE : RESTOCK_NOTE);
+/** Notes shown when cancelling: nothing was charged for a pending storefront order with no capture. */
+const cancelNotes = (order) => (isUncapturedStorefrontHold(order)
+    ? [UNCAPTURED_HOLD_NOTE]
+    : [cancelNote(order), restockNote(order)]);
 
 /** ConfirmModal copy for a pending confirmation ({ status: "cancelled" } or { action }). */
 function confirmCopy(pending, order) {
     if (pending.status === "cancelled") {
         return {
             title: "Cancel this order?",
-            message: `${order.number} will be cancelled. ${CANCEL_NOTE} ${RESTOCK_NOTE}`,
+            message: `${order.number} will be cancelled. ${cancelNotes(order).join(" ")}`,
             confirmLabel: "Cancel order",
             cancelLabel: "Keep order",
             danger: true,
+        };
+    }
+    if (pending.action === "confirm_storefront_payment") {
+        return {
+            title: "Confirm this storefront payment?",
+            message: `Only do this after checking in the storefront's PayPal account that ${money(order.totals?.total)} for ${order.number} was received. `
+                + "FlagMag cannot verify the capture itself, so the order is confirmed on the storefront's word.",
+            confirmLabel: "Confirm payment",
+            cancelLabel: "Back",
+            danger: false,
         };
     }
     if (pending.action === "mark_paid") {
@@ -45,6 +75,123 @@ function confirmCopy(pending, order) {
         cancelLabel: "Back",
         danger: false,
     };
+}
+
+/** Read-only summary of a storefront (xFlag) order: buyer, PayPal capture, settlement, reservation. */
+function StorefrontCard({ order }) {
+    const sf = order.storefront || {};
+    const customer = order.storefrontCustomer || {};
+    const ext = order.externalPayment || {};
+    const settlement = order.settlement || {};
+    const reservation = order.reservation || {};
+    const reservationState = reservation.stockHeld ? "Held" : reservation.releasedAt ? "Released" : "Not held";
+    return (
+        <div className="admin-card admin-store-text" style={{ marginBottom: 24 }}>
+            <div className="admin-card-header"><h3>Storefront</h3></div>
+            <div style={{ padding: "20px 24px" }}>
+                <h4 className="admin-section-title" style={{ marginTop: 0 }}>Storefront</h4>
+                <p>{sf.name || "—"}</p>
+
+                <h4 className="admin-section-title">Storefront customer</h4>
+                <p>
+                    {customer.name || "—"}<br />
+                    {customer.email || "—"}<br />
+                    <small>Customer id: {customer.id || "—"}</small>
+                </p>
+
+                <h4 className="admin-section-title">Payment</h4>
+                <p>
+                    <em>Captured by the storefront&apos;s PayPal — payment unverified by FlagMag</em>
+                </p>
+                <p>
+                    External PayPal order id: {ext.paypalOrderId || "—"}<br />
+                    Capture id: {ext.captureId || "—"}<br />
+                    Captured amount: {money(ext.capturedAmount)} {ext.currency || ""}<br />
+                    Capture status: {ext.captureStatus || "—"}<br />
+                    Captured at: {formatDate(ext.capturedAt)}
+                </p>
+
+                <h4 className="admin-section-title">Settlement</h4>
+                <p>
+                    Status: {settlement.status || "none"}<br />
+                    Amount owed: {money(settlement.amountOwed)}<br />
+                    Commission: {settlement.commissionPercent ?? 0}%<br />
+                    Reference: {settlement.reference || "—"}<br />
+                    Settled: {formatDate(settlement.settledAt)}
+                </p>
+
+                <h4 className="admin-section-title">Reservation</h4>
+                <p>
+                    Stock: {reservationState}<br />
+                    Expires: {formatDate(reservation.expiresAt)}<br />
+                    Released: {formatDate(reservation.releasedAt)}<br />
+                    Release reason: {reservation.releaseReason || "—"}
+                </p>
+            </div>
+        </div>
+    );
+}
+
+/** Tracking form for an order. Remounted per order via `key`, so its fields start from the saved values. */
+function TrackingForm({ orderId, tracking, onSaved }) {
+    const { showSuccess, showError } = useToast();
+    const [carrier, setCarrier] = useState(tracking?.carrier || "");
+    const [number, setNumber] = useState(tracking?.number || "");
+    const [url, setUrl] = useState(tracking?.url || "");
+    const [saving, setSaving] = useState(false);
+    const currentTracking = [tracking?.carrier, tracking?.number, tracking?.url].filter(Boolean).join(" · ") || "None";
+
+    const save = async (e) => {
+        e.preventDefault();
+        const trimmedUrl = url.trim();
+        if (trimmedUrl && !trimmedUrl.startsWith(TRACKING_URL_PREFIX)) {
+            showError("Tracking link must start with https://");
+            return;
+        }
+        setSaving(true);
+        try {
+            const res = await fetch(`/api/store/orders/${orderId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    tracking: { carrier: carrier.trim(), number: number.trim(), url: trimmedUrl },
+                }),
+            });
+            const data = await res.json();
+            if (data.success) {
+                onSaved(data.data);
+                showSuccess("Tracking saved");
+            } else {
+                showError(data.error || "Update failed");
+            }
+        } catch { showError("Update failed"); } finally { setSaving(false); }
+    };
+
+    return (
+        <div className="admin-card admin-store-text" style={{ marginBottom: 24 }}>
+            <div className="admin-card-header"><h3>Tracking</h3></div>
+            <form onSubmit={save} style={{ padding: "20px 24px" }}>
+                <p>Current: {currentTracking}</p>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                    <div className="admin-form-group" style={{ width: 200 }}>
+                        <label className="admin-form-label" htmlFor="tracking-carrier">Carrier</label>
+                        <input id="tracking-carrier" className="admin-form-input" value={carrier} maxLength={50} onChange={(e) => setCarrier(e.target.value)} />
+                    </div>
+                    <div className="admin-form-group" style={{ width: 260 }}>
+                        <label className="admin-form-label" htmlFor="tracking-number">Tracking number</label>
+                        <input id="tracking-number" className="admin-form-input" value={number} maxLength={100} onChange={(e) => setNumber(e.target.value)} />
+                    </div>
+                    <div className="admin-form-group" style={{ width: 360 }}>
+                        <label className="admin-form-label" htmlFor="tracking-url">Tracking link (https)</label>
+                        <input id="tracking-url" className="admin-form-input" type="url" value={url} maxLength={500} placeholder="https://" onChange={(e) => setUrl(e.target.value)} />
+                    </div>
+                </div>
+                <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
+                    {saving ? "Saving..." : "Save tracking"}
+                </button>
+            </form>
+        </div>
+    );
 }
 
 function Destination({ fulfillment }) {
@@ -206,6 +353,8 @@ export default function StoreOrderDetailPage() {
                 </div>
             </div>
 
+            {order.source === "storefront" && <StorefrontCard order={order} />}
+
             {(next.length > 0 || actions.length > 0) && (
                 <div className="admin-card admin-store-text" style={{ marginBottom: 24 }}>
                     <div className="admin-card-header"><h3>Move order</h3></div>
@@ -238,8 +387,7 @@ export default function StoreOrderDetailPage() {
                         </div>
                         {next.includes("cancelled") && (
                             <p style={{ marginTop: 12 }}>
-                                <em>{CANCEL_NOTE}</em><br />
-                                <em>{RESTOCK_NOTE}</em>
+                                {cancelNotes(order).map((note) => <span key={note}><em>{note}</em><br /></span>)}
                             </p>
                         )}
                     </div>
@@ -252,6 +400,8 @@ export default function StoreOrderDetailPage() {
                 onConfirm={confirmPending}
                 onCancel={() => setConfirming(null)}
             />
+
+            <TrackingForm key={order._id} orderId={order._id} tracking={order.fulfillment?.tracking} onSaved={setOrder} />
 
             <div className="admin-card admin-store-text">
                 <div className="admin-card-header"><h3>History</h3></div>

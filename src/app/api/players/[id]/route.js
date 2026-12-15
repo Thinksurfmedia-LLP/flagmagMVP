@@ -7,6 +7,8 @@ import Team from "@/models/Team";
 import { requireAdmin, hasRole } from "@/lib/apiAuth";
 import { canManageOrganization, canManagePlayer, getManagedOrganizations, orgForbidden } from "@/lib/orgAccess";
 import { ALL_ORGANIZATIONS, canManageOrganizationId } from "@/lib/orgScope";
+import { getCurrentUser } from "@/lib/auth";
+import { publicPlayerView, isPlayerSelf, isPlayerManagerRole } from "@/lib/playerPrivacy";
 
 // Fields an organizer may never set through this route.
 const ORGANIZER_PROTECTED_PLAYER_FIELDS = ["_id", "user", "legacyArchive"];
@@ -75,6 +77,9 @@ export async function GET(request, { params }) {
     try {
         await dbConnect();
         const { id } = await params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return NextResponse.json({ success: false, error: "Player not found" }, { status: 404 });
+        }
         const player = await Player.findById(id).lean();
 
         if (!player) {
@@ -84,7 +89,13 @@ export async function GET(request, { params }) {
             );
         }
 
-        return NextResponse.json({ success: true, data: player }, { status: 200 });
+        // Open to visitors, so contact details go only to the player themselves
+        // or to an admin/organizer who manages them.
+        const user = await getCurrentUser();
+        const mayManage = isPlayerManagerRole(user) && await canManagePlayer(user, id);
+        const data = isPlayerSelf(user, player) || mayManage ? player : publicPlayerView(player);
+
+        return NextResponse.json({ success: true, data }, { status: 200 });
     } catch (error) {
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }

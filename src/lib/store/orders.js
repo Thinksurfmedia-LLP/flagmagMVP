@@ -11,18 +11,18 @@ import { buyerOrderEmail, adminOrderEmail } from "./orderEmails.js";
 const REUSE_WINDOW_MS = 30 * 60 * 1000;
 const STOCK_RETRIES = 3;
 
-/** Next order number, e.g. "FM-000123". */
-export async function nextOrderNumber() {
+/** Next order number, e.g. "FM-000123". Storefront orders pass their own counter id and prefix. */
+export async function nextOrderNumber(counterId = "order", prefix = "FM-") {
     await dbConnect();
     const counter = await Counter.findOneAndUpdate(
-        { _id: "order" },
+        { _id: counterId },
         { $inc: { seq: 1 } },
         { upsert: true, returnDocument: "after" }
     ).lean();
-    return "FM-" + String(counter.seq).padStart(6, "0");
+    return prefix + String(counter.seq).padStart(6, "0");
 }
 
-const snapshotLine = (line) => ({
+export const snapshotLine = (line) => ({
     product: line.productId,
     variantId: line.variantId,
     name: line.name,
@@ -36,7 +36,7 @@ const snapshotLine = (line) => ({
     backorderedQty: 0,
 });
 
-function orderFields({ userId, input, quote, method, giftWrapSelected, hash }) {
+export function orderFields({ userId, input, quote, method, giftWrapSelected, hash }) {
     const t = quote.totals;
     return {
         user: userId,
@@ -168,7 +168,7 @@ export async function flagPaymentProblem(orderId, { reason, captureId, userId, n
 // Mongoose updateOne on a timestamped schema bumps updatedAt — the admin product-save race guard relies on it.
 const variantMatch = (line, stock) => ({ _id: line.product, variants: { $elemMatch: { _id: line.variantId, stock } } });
 
-async function takeStock(line) {
+export async function takeStock(line) {
     const qty = line.qty;
     const full = await Product.updateOne(variantMatch(line, { $gte: qty }), { $inc: { "variants.$.stock": -qty } });
     if (full.matchedCount === 1) return { taken: qty, policy: null };
@@ -191,6 +191,16 @@ async function takeStock(line) {
     }
     console.error(`[store/orders] stock update for product ${line.product} variant ${line.variantId} lost ${STOCK_RETRIES} races; nothing taken`);
     return { taken: 0, policy };
+}
+
+/** Put back units previously taken for a line (a released storefront hold). No-op when qty is not positive. */
+export async function giveBackStock(line, qty) {
+    if (!(qty > 0)) return;
+    await dbConnect();
+    await Product.updateOne(
+        { _id: line.product, "variants._id": line.variantId },
+        { $inc: { "variants.$.stock": qty } }
+    );
 }
 
 /**

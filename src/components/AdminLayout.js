@@ -122,6 +122,7 @@ const NAV_ITEMS = [
             { label: "Categories", href: "/admin/store/categories", icon: "fa-solid fa-tags", perm: "admin_only" },
             { label: "Coupons", href: "/admin/store/coupons", icon: "fa-solid fa-ticket", perm: "admin_only" },
             { label: "Store Settings", href: "/admin/store/settings", icon: "fa-solid fa-gear", perm: "admin_only" },
+            { label: "Storefronts", href: "/admin/store/storefronts", icon: "fa-solid fa-store", perm: "admin_only" },
         ],
     },
     {

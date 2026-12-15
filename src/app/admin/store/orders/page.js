@@ -21,6 +21,7 @@ export default function StoreOrdersPage() {
     const [meta, setMeta] = useState({ total: 0, page: 1, pageCount: 1 });
     const [loading, setLoading] = useState(true);
     const [status, setStatus] = useState("");
+    const [source, setSource] = useState("");
     const [search, setSearch] = useState("");
     const [q, setQ] = useState("");
     const [page, setPage] = useState(1);
@@ -32,6 +33,7 @@ export default function StoreOrdersPage() {
             setLoading(true);
             const params = new URLSearchParams({ page: String(page) });
             if (status) params.set("status", status);
+            if (source) params.set("source", source);
             if (q) params.set("q", q);
             const res = await fetch(`/api/store/orders?${params}`);
             const data = await res.json();
@@ -42,7 +44,7 @@ export default function StoreOrdersPage() {
                 showError(data.error || "Failed to load orders");
             }
         } catch { showError("Failed to load orders"); } finally { setLoading(false); }
-    }, [page, status, q, showError]);
+    }, [page, status, source, q, showError]);
 
     useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
@@ -55,6 +57,11 @@ export default function StoreOrdersPage() {
     const changeStatus = (e) => {
         setPage(1);
         setStatus(e.target.value);
+    };
+
+    const changeSource = (e) => {
+        setPage(1);
+        setSource(e.target.value);
     };
 
     if (!isAdmin) {
@@ -78,6 +85,11 @@ export default function StoreOrdersPage() {
                             <option value="">All (except unpaid)</option>
                             <option value="needs_review">Needs review</option>
                             {ORDER_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+                        </select>
+                        <select className="admin-form-input" value={source} onChange={changeSource} aria-label="Filter by source">
+                            <option value="">All sources</option>
+                            <option value="flagmag">FlagMag</option>
+                            <option value="storefront">Storefronts</option>
                         </select>
                         <form onSubmit={applySearch} style={{ display: "flex", gap: 8 }}>
                             <input
@@ -117,6 +129,9 @@ export default function StoreOrdersPage() {
                                     <tr key={order._id}>
                                         <td style={{ fontWeight: 600 }}>
                                             <Link href={`/admin/store/orders/${order._id}`}>{order.number}</Link>
+                                            {order.source === "storefront" && (
+                                                <><br /><small className="admin-badge" style={{ marginTop: 4 }}>via {order.storefront?.name || "storefront"}</small></>
+                                            )}
                                         </td>
                                         <td>{formatDate(order.createdAt)}</td>
                                         <td>{order.contact?.name || "—"}<br /><small>{order.contact?.email}</small></td>

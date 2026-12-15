@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { requireAuth } from "@/lib/apiAuth";
 import { createOrder } from "@/lib/paypal";
+import { releaseExpiredReservations } from "@/lib/storefront/orders";
 import { ok, fail, readJson, handleError } from "@/lib/store/apiResponse";
 import { getStoreSettings } from "@/lib/store/settings";
 import { loadQuote } from "@/lib/store/quoteLoader";
@@ -24,6 +26,7 @@ function quoteProblem(quote, couponCode) {
 // POST create (or reuse) a pending order and its PayPal order (logged in)
 export async function POST(request) {
     try {
+        after(() => releaseExpiredReservations({ limit: 20 }).catch(() => {}));
         const auth = await requireAuth();
         if (!auth.authorized) return auth.response;
         const userId = auth.user.id;

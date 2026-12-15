@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { loadQuote } from "@/lib/store/quoteLoader";
 import { ok, fail, readJson, handleError, HEX_ID_RE } from "@/lib/store/apiResponse";
+import { releaseExpiredReservations } from "@/lib/storefront/orders";
 
 const MAX_LINES = 50;
 const MAX_QTY = 99;
@@ -11,6 +13,7 @@ const isValidItem = (i) =>
 // POST price a cart server-side (public)
 export async function POST(request) {
     try {
+        after(() => releaseExpiredReservations({ limit: 20 }).catch(() => {}));
         const body = await readJson(request);
         const items = body && body.items;
         if (!Array.isArray(items) || items.length < 1 || items.length > MAX_LINES || !items.every(isValidItem)) {

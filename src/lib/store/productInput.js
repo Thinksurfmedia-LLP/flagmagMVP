@@ -26,6 +26,17 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const fail = (error) => ({ ok: false, error });
 
+/** Organization picker value: empty means unassigned (null); otherwise a 24-hex id, lowercased. */
+function normalizeOrganization(raw) {
+    if (raw === undefined || raw === null || raw === "") {
+        return { ok: true, value: null };
+    }
+    if (typeof raw === "string" && OBJECT_ID_RE.test(raw)) {
+        return { ok: true, value: raw.toLowerCase() };
+    }
+    return fail("Invalid organization");
+}
+
 function str(value) {
     return typeof value === "string" ? value.trim() : "";
 }
@@ -289,6 +300,11 @@ function normalizeProductInput(body, { isUpdate = false } = {}) {
     if (!colorImages.ok) {
         return colorImages;
     }
+    const hasOrganization = Object.hasOwn(body, "organization");
+    const organization = hasOrganization ? normalizeOrganization(body.organization) : { ok: true, value: null };
+    if (!organization.ok) {
+        return organization;
+    }
 
     return {
         ok: true,
@@ -308,6 +324,7 @@ function normalizeProductInput(body, { isUpdate = false } = {}) {
             soldOutPolicy,
             ...(noStatus && isUpdate ? {} : { status }),
             isFeatured: body.isFeatured === true,
+            ...(hasOrganization ? { organization: organization.value } : {}),
         },
     };
 }

@@ -13,6 +13,7 @@ import { STAND_IN_NAME_RE } from "@/lib/playerMergePlan";
 import { playerIdentifiers } from "@/lib/playerMerge";
 import { clearSoftDeletedPlayerDuplicate } from "@/lib/playerDuplicates";
 import { isDuplicateKeyError, duplicatePlayerMessage } from "@/lib/duplicateErrors";
+import { publicPlayerView, isPlayerManagerRole } from "@/lib/playerPrivacy";
 
 const RECONCILE_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -124,8 +125,11 @@ export async function GET(request) {
             .sort({ name: 1 })
             .lean();
 
-        // Jersey number + each player's teams, from the Team rosters.
-        const data = await withRosterTeams(players);
+        // Jersey number + each player's teams, from the Team rosters. Any
+        // signed-in account may list players, but contact details are only
+        // for the admins and organizers who manage them.
+        const withTeams = await withRosterTeams(players);
+        const data = isPlayerManagerRole(auth.user) ? withTeams : withTeams.map(publicPlayerView);
 
         return NextResponse.json({ success: true, count: data.length, data }, { status: 200 });
     } catch (error) {

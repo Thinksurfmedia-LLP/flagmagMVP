@@ -15,10 +15,23 @@ const SOLD_OUT_OPTIONS = [
     { value: "backorder", label: "Allow back-order" },
 ];
 
+/** Organization may arrive as a bare id, a populated object, or null. */
+function organizationId(organization) {
+    if (!organization) return "";
+    if (typeof organization === "object") return organization._id ? String(organization._id) : "";
+    return String(organization);
+}
+
+/** Label for a variant id in the held-stock note. */
+function variantLabel(variant) {
+    const name = [variant.color, variant.size].filter(Boolean).join(" / ");
+    return name || variant.sku || "variant";
+}
+
 function toFormState(product) {
     if (!product) {
         return {
-            name: "", category: "", shortDescription: "", description: "",
+            name: "", category: "", organization: "", shortDescription: "", description: "",
             price: "", compareAtPrice: "", isFeatured: false, status: "draft", soldOutPolicy: "stop",
             images: [], variants: [emptyVariant()],
             subtitle: "", highlight: "", details: "", specsCare: "",
@@ -28,6 +41,7 @@ function toFormState(product) {
     return {
         name: product.name || "",
         category: product.category?._id || product.category || "",
+        organization: organizationId(product.organization),
         shortDescription: product.shortDescription || "",
         description: product.description || "",
         price: product.price != null ? String(product.price) : "",
@@ -56,6 +70,7 @@ function toPayload(form) {
     return {
         name: form.name.trim(),
         category: form.category,
+        organization: form.organization, // "" = FlagMag-wide (no organization)
         shortDescription: form.shortDescription.trim(),
         description: form.description,
         images: form.images,
@@ -83,6 +98,8 @@ export default function ProductForm({ initial, onSaved }) {
     const { showSuccess, showError } = useToast();
     const [form, setForm] = useState(() => toFormState(initial));
     const [categories, setCategories] = useState([]);
+    const [organizations, setOrganizations] = useState([]);
+    const [heldStock, setHeldStock] = useState(null); // { total, byVariant } when units are held by storefronts
     const [saving, setSaving] = useState(false);
     const [variantError, setVariantError] = useState("");
 
@@ -98,6 +115,33 @@ export default function ProductForm({ initial, onSaved }) {
             .catch(() => !cancelled && showError("Failed to load categories"));
         return () => { cancelled = true; };
     }, [showError]);
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch("/api/organizations?minimal=true")
+            .then((r) => r.json())
+            .then((d) => {
+                if (cancelled) return;
+                if (d.success) setOrganizations(d.data || []);
+                else showError(d.error || "Failed to load organizations");
+            })
+            .catch(() => !cancelled && showError("Failed to load organizations"));
+        return () => { cancelled = true; };
+    }, [showError]);
+
+    // Held-stock note is informational: failures stay silent.
+    const productId = initial?._id;
+    useEffect(() => {
+        if (!productId) return undefined;
+        let cancelled = false;
+        fetch(`/api/store/storefronts/held-stock?productId=${productId}`)
+            .then((r) => r.json())
+            .then((d) => {
+                if (!cancelled && d.success && d.data?.total > 0) setHeldStock(d.data);
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [productId]);
 
     const set = (patch) => setForm((f) => ({ ...f, ...patch }));
     const text = (field) => ({ value: form[field], onChange: (e) => set({ [field]: e.target.value }) });
@@ -161,6 +205,13 @@ export default function ProductForm({ initial, onSaved }) {
                         </select>
                     </div>
                     <div className="admin-form-group" style={{ maxWidth: 520 }}>
+                        <label className="admin-form-label" htmlFor="product-organization">Organization</label>
+                        <select id="product-organization" className="admin-form-select" {...text("organization")}>
+                            <option value="">— None (FlagMag-wide) —</option>
+                            {organizations.map((o) => <option key={o._id} value={o._id}>{o.name}</option>)}
+                        </select>
+                    </div>
+                    <div className="admin-form-group" style={{ maxWidth: 520 }}>
                         <label className="admin-form-label" htmlFor="product-short">Short description (shown when no subtitle)</label>
                         <input id="product-short" className="admin-form-input" maxLength={200} {...text("shortDescription")} />
                     </div>
@@ -213,6 +264,18 @@ export default function ProductForm({ initial, onSaved }) {
                         onChange={(variants) => { setVariantError(""); set({ variants }); }}
                         error={variantError}
                     />
+                    {heldStock && (
+                        <p style={{ marginTop: 12, fontSize: 13, color: "#5a5f72" }}>
+                            Held by storefront reservations: {heldStock.total} (per variant: {
+                                Object.entries(heldStock.byVariant || {})
+                                    .map(([variantId, qty]) => {
+                                        const variant = form.variants.find((v) => v._id === variantId);
+                                        return `${variant ? variantLabel(variant) : variantId} ${qty}`;
+                                    })
+                                    .join(", ") || "—"
+                            }). Stock numbers exclude held units.
+                        </p>
+                    )}
                 </div>
 
                 <div style={sectionStyle}>

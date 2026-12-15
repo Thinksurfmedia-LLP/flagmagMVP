@@ -55,7 +55,52 @@ const HistorySchema = new mongoose.Schema(
 const OrderSchema = new mongoose.Schema(
     {
         number: { type: String, required: true, unique: true },
-        user: { type: ObjectId, ref: "User", required: true },
+        user: {
+            type: ObjectId,
+            ref: "User",
+            default: null,
+            required: function () {
+                return this.source !== "storefront";
+            },
+        },
+        // "storefront" orders are paid on xFlag and pushed here; they have no FlagMag user.
+        source: { type: String, enum: ["flagmag", "storefront"], default: "flagmag" },
+        storefront: { type: ObjectId, ref: "Storefront", default: null },
+        storefrontCustomer: {
+            id: { type: String, default: "" },
+            email: { type: String, default: "" },
+            name: { type: String, default: "" },
+        },
+        idempotencyKey: { type: String, default: undefined },
+        externalPayment: {
+            provider: { type: String, default: "" },
+            paypalOrderId: { type: String, default: "" },
+            captureId: { type: String, default: "" },
+            currency: { type: String, default: "" },
+            captureStatus: { type: String, default: "" },
+            payerEmail: { type: String, default: "" },
+            capturedAmount: { type: Number, default: 0 },
+            capturedAt: { type: Date, default: null },
+        },
+        reservation: {
+            expiresAt: { type: Date, default: null },
+            stockHeld: { type: Boolean, default: false },
+            // True only after holdStock has taken every line; a hold cut short by an error stays false.
+            holdComplete: { type: Boolean, default: false },
+            holdLeaseUntil: { type: Date, default: null },
+            heldQty: { type: [Number], default: [] },
+            returnPending: { type: Boolean, default: false },
+            releasedAt: { type: Date, default: null },
+            releaseReason: { type: String, default: "" },
+        },
+        settlement: {
+            status: { type: String, enum: ["none", "unsettled", "settled", "void"], default: "none" },
+            amountOwed: { type: Number, default: 0 },
+            commissionPercent: { type: Number, default: 0 },
+            batch: { type: ObjectId, ref: "StorefrontSettlement", default: null },
+            reference: { type: String, default: "" },
+            settledAt: { type: Date, default: null },
+        },
         contact: {
             name: { type: String, default: "" },
             phone: { type: String, default: "" },
@@ -69,6 +114,11 @@ const OrderSchema = new mongoose.Schema(
             price: { type: Number, default: 0 },
             address: { type: AddressSchema, default: null },
             pickup: { type: PickupSchema, default: null },
+            tracking: {
+                carrier: { type: String, default: "" },
+                number: { type: String, default: "" },
+                url: { type: String, default: "" },
+            },
         },
         giftWrap: {
             selected: { type: Boolean, default: false },
@@ -106,7 +156,7 @@ const OrderSchema = new mongoose.Schema(
             reasons: {
                 type: [{
                     type: String,
-                    enum: ["oversold", "amount_mismatch", "payment_pending", "fulfilment_error", "payment_unconfirmed"],
+                    enum: ["oversold", "amount_mismatch", "payment_pending", "fulfilment_error", "payment_unconfirmed", "storefront_credit_limit", "stock_return_failed"],
                 }],
                 default: [],
             },
@@ -123,5 +173,12 @@ OrderSchema.index({ user: 1, createdAt: -1 });
 OrderSchema.index({ status: 1, createdAt: -1 });
 OrderSchema.index({ "paypal.orderId": 1 });
 OrderSchema.index({ "items.product": 1, user: 1, status: 1 });
+OrderSchema.index({ storefront: 1, "storefrontCustomer.id": 1, createdAt: -1 });
+OrderSchema.index({ storefront: 1, "settlement.status": 1, paidAt: -1 });
+OrderSchema.index({ source: 1, status: 1, "reservation.stockHeld": 1, "reservation.expiresAt": 1 });
+OrderSchema.index(
+    { storefront: 1, idempotencyKey: 1 },
+    { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } }
+);
 
 export default mongoose.models.Order || mongoose.model("Order", OrderSchema);
