@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 import { readPolicy as readSessionPolicy, lastScheduledLogout } from "@/lib/sessionPolicy";
+import { storeGateDecision, ACCESS_COOKIE, ACCESS_COOKIE_VALUE, ACCESS_COOKIE_MAX_AGE } from "@/lib/storeAccess";
 
 const JWT_SECRET = new TextEncoder().encode(
     process.env.JWT_SECRET || "fallback-secret-do-not-use-in-production"
@@ -71,6 +72,31 @@ export async function proxy(request, event) {
         pathname.includes(".")
     ) {
         return NextResponse.next();
+    }
+
+    // Pre-launch store gate: store pages 404 for the public. /store-preview
+    // renders the store in place and sets a cookie so its own links work.
+    const gate = storeGateDecision({
+        pathname,
+        cookie: request.cookies.get(ACCESS_COOKIE)?.value,
+        env: process.env,
+    });
+    if (gate.action === "notFound") {
+        return NextResponse.rewrite(new URL("/store-unavailable", request.url));
+    }
+    if (gate.action === "preview") {
+        const url = request.nextUrl.clone();
+        url.pathname = gate.rewriteTo;
+        const res = NextResponse.rewrite(url);
+        res.cookies.set(ACCESS_COOKIE, ACCESS_COOKIE_VALUE, {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: process.env.NODE_ENV === "production",
+            path: "/",
+            maxAge: ACCESS_COOKIE_MAX_AGE,
+        });
+        res.headers.set("Cache-Control", "no-store");
+        return res;
     }
 
     const user = await verifyAuth(request);

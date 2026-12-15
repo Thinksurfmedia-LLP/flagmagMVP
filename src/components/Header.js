@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import HeaderAuth from "@/components/HeaderAuth";
 
+// Store nav entry stays hidden until launch (see lib/storeAccess.js).
+const STORE_PUBLIC = process.env.NEXT_PUBLIC_STORE_PUBLIC === "true";
+
 export default function Header({ variant = "default", onBookDemo }) {
     const [settings, setSettings] = useState(null);
 
@@ -62,7 +65,7 @@ export default function Header({ variant = "default", onBookDemo }) {
                                         <li className="nav-item"><Link className="nav-link" href="/organizations">Leagues</Link></li>
                                         <li className="nav-item"><Link className="nav-link" href="/stats">Stats</Link></li>
                                         {/* <li className="nav-item"><Link className="nav-link" href="#">Tournaments</Link></li> */}
-                                        <li className="nav-item"><Link className="nav-link" href="/store">Store</Link></li>
+                                        {STORE_PUBLIC && <li className="nav-item"><Link className="nav-link" href="/store">Store</Link></li>}
                                         <li className="nav-item"><Link className="nav-link" href="/sponsors">Sponsors</Link></li>
                                         {/* <li className="nav-item"><Link className="nav-link" href="/signup">Register</Link></li> */}
                                         {/* <li className="nav-item"><Link className="nav-link" href="#">Resources</Link></li> */}
@@ -83,7 +86,7 @@ export default function Header({ variant = "default", onBookDemo }) {
                                                 <li className="nav-item"><Link className="nav-link" href="/organizations">Leagues</Link></li>
                                                 <li className="nav-item"><Link className="nav-link" href="/stats">Stats</Link></li>
                                                 {/* <li className="nav-item"><Link className="nav-link" href="#">Tournaments</Link></li> */}
-                                                <li className="nav-item"><Link className="nav-link" href="/store">Store</Link></li>
+                                                {STORE_PUBLIC && <li className="nav-item"><Link className="nav-link" href="/store">Store</Link></li>}
                                                 <li className="nav-item"><Link className="nav-link" href="/sponsors">Sponsors</Link></li>
                                                 {/* <li className="nav-item"><Link className="nav-link" href="/signup">Register</Link></li> */}
                                                 {/* <li className="nav-item"><Link className="nav-link" href="#">Resources</Link></li> */}
