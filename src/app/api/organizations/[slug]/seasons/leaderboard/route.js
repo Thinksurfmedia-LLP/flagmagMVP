@@ -6,13 +6,15 @@ import { computeSeasonStats, isNoStatsTeamName } from "@/lib/statsAggregation";
 import { passingDerived } from "@/lib/importedStats";
 import { parseLeagueFilters, parseSeasonIds, buildLeagueQuery, excludePlayoffLeagues } from "@/lib/leagueFilters";
 import { parseStatType } from "@/lib/statType";
+import { mergeLeaderboardRows, parseSplitLeagues } from "@/lib/leaderboardRows";
 
 /**
- * GET /api/organizations/[slug]/seasons/leaderboard?seasons=id1,id2&statType=passing&location=...&category=...
+ * GET /api/organizations/[slug]/seasons/leaderboard?seasons=id1,id2&statType=passing&location=...&category=...&splitLeagues=1
  *
  * Aggregates player stats across the leagues belonging to the given season IDs.
  * Optional location (matches League.location or League.locations) and category
- * narrow which leagues are included.
+ * narrow which leagues are included. splitLeagues=1 returns one row per
+ * player-team-league instead of merging a team's leagues into a single row.
  */
 export async function GET(request, { params }) {
     try {
@@ -47,51 +49,30 @@ export async function GET(request, { params }) {
         const regularSeasonLeagues = excludePlayoffLeagues(leagues);
         if (regularSeasonLeagues.length === 0) return NextResponse.json({ players: [] });
 
-        // Aggregate stats across all leagues, keeping separate rows per player-team combination
-        const merged = {};
-
         // Leagues are independent — compute them concurrently instead of one
         // at a time, since each involves several DB round-trips.
         const perLeagueStats = await Promise.all(
             regularSeasonLeagues.map((league) => computeSeasonStats(league._id, org._id))
         );
 
-        // League name(s) each player-team row's stats came from — usually one,
-        // but a team entered in two leagues of the season merges into one row.
-        const leagueNamesById = {};
-
-        perLeagueStats.forEach((stats, leagueIdx) => {
-            const leagueName = regularSeasonLeagues[leagueIdx].name || "";
-            const rows = stats[statType] || [];
-            for (const row of rows) {
-                // Ad-hoc "<Team> STATS" scrimmage rosters (see isNoStatsTeamName)
-                // still show on the per-league player-stats page — only the
-                // cross-league season leaderboard excludes them.
-                if (isNoStatsTeamName(row.teamName)) continue;
-                const id = `${row.playerId}|||${row.teamName}`;
-                if (!leagueNamesById[id]) leagueNamesById[id] = new Set();
-                if (leagueName) leagueNamesById[id].add(leagueName);
-                if (!merged[id]) {
-                    merged[id] = { ...row };
-                } else {
-                    // Merge numeric fields across leagues for the same player-team combo
-                    for (const key of Object.keys(row)) {
-                        if (key === "playerId" || key === "playerName" || key === "playerPhoto" || key === "teamName") continue;
-                        if (typeof row[key] === "number") {
-                            merged[id][key] = (merged[id][key] || 0) + row[key];
-                        }
-                    }
-                    merged[id].legacy = Boolean(merged[id].legacy && row.legacy);
-                }
+        // Ad-hoc "<Team> STATS" scrimmage rosters (see isNoStatsTeamName)
+        // still show on the per-league player-stats page — only the
+        // cross-league season leaderboard excludes them.
+        //
+        // By default a player-team entered in two leagues of the season merges
+        // into one row; ?splitLeagues=1 keeps one row per league instead.
+        const rows = mergeLeaderboardRows(
+            perLeagueStats.map((stats, i) => ({
+                leagueName: regularSeasonLeagues[i].name || "",
+                rows: stats[statType] || [],
+            })),
+            {
+                splitLeagues: parseSplitLeagues(searchParams.get("splitLeagues")),
+                skipRow: (row) => isNoStatsTeamName(row.teamName),
             }
-        });
+        );
 
-        // Recalculate derived fields for passing
-        const rows = Object.entries(merged).map(([id, row]) => ({
-            ...row,
-            leagueName: [...leagueNamesById[id]].join(", "),
-        }));
-
+        // Recalculate derived fields below.
         // No seed number here — this leaderboard is regular-season only, and
         // seeds are a playoffs concept; showing one next to a team's name on
         // a regular-season table implies playoff stats fed the row, which
